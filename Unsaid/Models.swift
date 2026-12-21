@@ -1,0 +1,100 @@
+import Foundation
+
+struct Card: Codable, Hashable {
+    var word: String
+    var taboo: [String]
+}
+
+/// One saved word set per theme (matched case-insensitively).
+struct ThemeSet: Codable, Identifiable {
+    var theme: String
+    var cards: [Card]
+    var builtin: Bool = false
+    var createdAt: Date = .now
+    var updatedAt: Date = .now
+    var id: String { theme.normalizedTheme }
+}
+
+enum Mode: String, Codable { case teams, solo }
+
+struct SetupState: Codable {
+    var players: [String] = []
+    var seconds: Int = 60
+    var mode: Mode = .teams
+    var team: [String: Int] = [:]          // player name -> 0 or 1
+    var teamNames: [String] = ["Team 1", "Team 2"]
+}
+
+struct Player: Codable {
+    var name: String
+    var score: Int = 0
+    var team: Int
+}
+
+struct Team: Codable {
+    var name: String
+    var colorIndex: Int
+    var members: [String]
+    var score: Int = 0
+    var next: Int = 0
+}
+
+/// Sudden death: only the tied teams / players play, in `order` (indices into teams or players).
+struct SuddenDeath: Codable {
+    var order: [Int]
+    var i: Int = 0
+}
+
+struct Game: Codable {
+    var theme: String
+    var seconds: Int
+    var mode: Mode
+    var players: [Player]
+    var deck: [Card]
+    var totalCards: Int
+    var turn: Int = 0
+    var round: Int = 1
+    var roundStart: Int = 0
+    var teams: [Team]? = nil
+    var sd: SuddenDeath? = nil
+    var roundOver: Bool = false
+    var sdPlayed: Bool = false
+}
+
+enum Outcome: String, Codable {
+    case correct, taboo, skip
+
+    var next: Outcome {
+        switch self { case .correct: .taboo; case .taboo: .skip; case .skip: .correct }
+    }
+    var label: String {
+        switch self { case .correct: "+1 Got it"; case .taboo: "−1 Taboo"; case .skip: "Skipped" }
+    }
+    var points: Int {
+        switch self { case .correct: 1; case .taboo: -1; case .skip: 0 }
+    }
+}
+
+struct TurnResult: Identifiable {
+    let id = UUID()
+    var card: Card
+    var result: Outcome
+}
+
+extension String {
+    var normalizedTheme: String {
+        trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+    var collapsedWhitespace: String {
+        trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+}
+
+func fmtPts(_ n: Int) -> String { (n > 0 ? "+" : "") + String(n) }
+
+func joinNames(_ names: [String]) -> String {
+    guard names.count > 1 else { return names.joined() }
+    return names.dropLast().joined(separator: ", ") + " & " + names.last!
+}

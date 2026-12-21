@@ -1,0 +1,204 @@
+import SwiftUI
+import CoreText
+
+extension Color {
+    init(hex: UInt32, opacity: Double = 1) {
+        self.init(.sRGB,
+                  red: Double((hex >> 16) & 0xff) / 255,
+                  green: Double((hex >> 8) & 0xff) / 255,
+                  blue: Double(hex & 0xff) / 255,
+                  opacity: opacity)
+    }
+}
+
+/// Colors from the web version: near-black surfaces, white accent, teams bring the color.
+enum Palette {
+    static let bg = Color(hex: 0x0c0c0d)
+    static let surface = Color(hex: 0x131314)
+    static let surface2 = Color(hex: 0x1e1e1e)
+    static let border = Color.white.opacity(0.05)
+    static let controlBorder = Color.white.opacity(0.14)
+    static let dim = Color(hex: 0xe6e6e6)
+    static let sub = Color.white.opacity(0.82)
+    static let muted = Color.white.opacity(0.5)
+    static let onAccent = Color(hex: 0x0c0c0d)
+    static let good = Color(hex: 0x5be3a0)
+    static let bad = Color(hex: 0xff7a6b)
+    static let lowTime = Color(hex: 0x962620)
+    static let teamColors = [Color(hex: 0xff8ef6), Color(hex: 0x6fd3ff)]
+    static let onTeam = Color(hex: 0x120d22)
+}
+
+enum AppFont {
+    static func registerAll() {
+        for name in ["InstrumentSerif-Regular", "InstrumentSerif-Italic", "InterUI-Regular", "InterUI-Medium"] {
+            if let url = Bundle.main.url(forResource: name, withExtension: "ttf") {
+                CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+            }
+        }
+    }
+    static func serif(_ size: CGFloat) -> Font { .custom("InstrumentSerif-Regular", fixedSize: size) }
+    static func serifItalic(_ size: CGFloat) -> Font { .custom("InstrumentSerif-Italic", fixedSize: size) }
+    static func inter(_ size: CGFloat, medium: Bool = false) -> Font {
+        .custom(medium ? "InterUI-Medium" : "InterUI-Regular", size: size)
+    }
+}
+
+// MARK: - Buttons
+
+enum ButtonKind { case primary, light, ghost, green, red, grey }
+
+struct AppButtonStyle: ButtonStyle {
+    var kind: ButtonKind = .primary
+    var small = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(AppFont.inter(small ? 15 : 17, medium: kind != .ghost))
+            .frame(maxWidth: small ? nil : .infinity)
+            .padding(.vertical, small ? 12 : 16)
+            .padding(.horizontal, small ? 16 : 20)
+            .foregroundStyle(foreground)
+            .background(background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay {
+                if kind == .light || kind == .grey {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.controlBorder)
+                }
+            }
+            .contentShape(Rectangle())
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+    }
+
+    private var foreground: Color {
+        if !isEnabled && kind == .primary { return .white.opacity(0.38) }
+        switch kind {
+        case .primary: return Palette.onAccent
+        case .light, .grey: return Palette.dim
+        case .ghost: return Palette.muted
+        case .green: return Color(hex: 0x06251a)
+        case .red: return Color(hex: 0x2e0a06)
+        }
+    }
+    private var background: Color {
+        if !isEnabled && kind == .primary { return Color(hex: 0x262628, opacity: 0.92) }
+        switch kind {
+        case .primary: return .white
+        case .light, .grey: return Palette.surface2
+        case .ghost: return .clear
+        case .green: return Palette.good
+        case .red: return Palette.bad
+        }
+    }
+}
+
+extension View {
+    func appButton(_ kind: ButtonKind = .primary, small: Bool = false) -> some View {
+        buttonStyle(AppButtonStyle(kind: kind, small: small))
+    }
+}
+
+struct LinkButton: View {
+    var title: String
+    var systemImage: String
+    var action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(AppFont.inter(15, medium: true))
+                .foregroundStyle(.white)
+                .padding(.vertical, 6)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Layout pieces
+
+/// Frosted dock pinned to the bottom of a screen; content scrolls under it.
+struct Dock<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(spacing: 8) { content }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
+            .background {
+                Rectangle().fill(.ultraThinMaterial)
+                    .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
+                    .ignoresSafeArea(edges: .bottom)
+            }
+    }
+}
+
+struct FieldLabel: View {
+    var text: String
+    var body: some View {
+        Text(text).font(AppFont.serif(22)).foregroundStyle(.white)
+    }
+}
+
+/// Soft glow at the top of every screen.
+struct GlowBackground: View {
+    var dim: Bool
+    var body: some View {
+        RadialGradient(colors: [Color.white.opacity(0.13), Color.white.opacity(0.04), .clear],
+                       center: .init(x: 0.5, y: -0.05), startRadius: 0, endRadius: 320)
+            .opacity(dim ? 0.45 : 1)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .animation(.easeInOut(duration: 0.4), value: dim)
+    }
+}
+
+/// Wraps chips onto new lines.
+nonisolated struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxW = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0, width: CGFloat = 0
+        for s in subviews {
+            let sz = s.sizeThatFits(ProposedViewSize(width: maxW, height: nil))
+            if x > 0 && x + sz.width > maxW { y += rowH + spacing; x = 0; rowH = 0 }
+            x += sz.width + spacing
+            rowH = max(rowH, sz.height)
+            width = max(width, x - spacing)
+        }
+        return CGSize(width: proposal.width ?? width, height: y + rowH)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0
+        for s in subviews {
+            let sz = s.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+            if x > 0 && x + sz.width > bounds.width { y += rowH + spacing; x = 0; rowH = 0 }
+            s.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y), proposal: ProposedViewSize(sz))
+            x += sz.width + spacing
+            rowH = max(rowH, sz.height)
+        }
+    }
+}
+
+/// A rounded rectangle whose path starts at 12 o'clock and runs clockwise, so `trim` empties like a clock.
+nonisolated struct ClockRoundedRect: Shape {
+    var radius: CGFloat
+    func path(in rect: CGRect) -> Path {
+        let r = min(radius, rect.width / 2, rect.height / 2)
+        var p = Path()
+        p.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY))
+        p.addArc(center: CGPoint(x: rect.maxX - r, y: rect.minY + r), radius: r, startAngle: .degrees(-90), endAngle: .degrees(0), clockwise: false)
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - r))
+        p.addArc(center: CGPoint(x: rect.maxX - r, y: rect.maxY - r), radius: r, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
+        p.addLine(to: CGPoint(x: rect.minX + r, y: rect.maxY))
+        p.addArc(center: CGPoint(x: rect.minX + r, y: rect.maxY - r), radius: r, startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
+        p.addLine(to: CGPoint(x: rect.minX, y: rect.minY + r))
+        p.addArc(center: CGPoint(x: rect.minX + r, y: rect.minY + r), radius: r, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
+        p.closeSubpath()
+        return p
+    }
+}

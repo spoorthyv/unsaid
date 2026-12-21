@@ -1,0 +1,566 @@
+import SwiftUI
+
+// MARK: - Loading
+
+struct LoadingView: View {
+    @Environment(GameModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Spacer()
+            HoppingDots().padding(.bottom, 30)
+            Text("Claude is writing your cards")
+                .font(AppFont.serif(40)).multilineTextAlignment(.center)
+            Text("“\(model.loadingTheme)”").font(AppFont.inter(15)).foregroundStyle(Palette.sub).padding(.top, 6)
+            ProgressView(value: max(0.03, min(1, Double(model.loadingCount) / Double(ClaudeService.cardCount))))
+                .progressViewStyle(.linear)
+                .tint(.white)
+                .frame(maxWidth: 260)
+                .padding(.top, 20).padding(.bottom, 10)
+                .animation(.easeOut(duration: 0.3), value: model.loadingCount)
+            Text(model.loadingCount == 0 ? "Getting started…" : "\(model.loadingCount) / \(ClaudeService.cardCount) words")
+                .font(AppFont.inter(16)).monospacedDigit().foregroundStyle(Palette.muted)
+            Spacer()
+        }
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Dock { Button("Cancel") { model.cancelLoading() }.appButton(.ghost) }
+        }
+    }
+}
+
+struct HoppingDots: View {
+    var body: some View {
+        TimelineView(.animation) { ctx in
+            let t = ctx.date.timeIntervalSinceReferenceDate
+            HStack(alignment: .bottom, spacing: 10) {
+                ForEach(0..<4, id: \.self) { i in
+                    let phase = ((t - Double(i) * 0.12).truncatingRemainder(dividingBy: 0.9)) / 0.9
+                    let lift = phase < 0.4 ? sin(phase / 0.4 * .pi / 2) : cos((phase - 0.4) / 0.6 * .pi / 2)
+                    Circle().fill(Color.white.opacity([1, 0.75, 0.5, 0.3][i]))
+                        .frame(width: 14, height: 14)
+                        .offset(y: -14 * max(0, lift))
+                }
+            }
+            .frame(height: 28, alignment: .bottom)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Pass the phone
+
+struct ReadyView: View {
+    @Environment(GameModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 0) {
+            MiniScores().padding(.top, 12)
+            Spacer()
+            VStack(spacing: 0) {
+                if let t = model.currentTeam {
+                    Text(t.name).font(AppFont.serifItalic(26)).foregroundStyle(model.currentColor).padding(.bottom, 4)
+                }
+                Text("Pass the phone to").font(AppFont.inter(18)).foregroundStyle(Palette.sub)
+                Text(model.currentPlayer?.name ?? "")
+                    .font(AppFont.serif(72)).foregroundStyle(model.currentColor)
+                    .multilineTextAlignment(.center).minimumScaleFactor(0.5).lineLimit(2)
+                    .padding(.top, 10).padding(.bottom, 18)
+                Text("\(model.progressText) · \(model.game?.seconds ?? 0) seconds")
+                    .font(AppFont.inter(15)).foregroundStyle(Palette.sub)
+            }
+            .padding(.horizontal, 20)
+            Spacer()
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Dock { Button("Start turn") { model.startTurn() }.appButton() }
+        }
+    }
+}
+
+struct MiniScores: View {
+    @Environment(GameModel.self) private var model
+
+    var body: some View {
+        if let g = model.game {
+            if let teams = g.teams, g.mode == .teams {
+                HStack(spacing: 8) {
+                    ForEach(teams.indices, id: \.self) { i in
+                        mini(teams[i].name, teams[i].score, color: Palette.teamColors[teams[i].colorIndex])
+                    }
+                }
+                .padding(.horizontal, 20)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(g.players.indices, id: \.self) { i in
+                            mini(g.players[i].name, g.players[i].score, color: nil)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                }
+            }
+        }
+    }
+
+    private func mini(_ name: String, _ score: Int, color: Color?) -> some View {
+        HStack(spacing: 14) {
+            Text(name)
+                .font(color == nil ? AppFont.inter(15, medium: true) : AppFont.serifItalic(20))
+                .foregroundStyle(color ?? Palette.dim).lineLimit(1)
+            if color != nil { Spacer(minLength: 0) }
+            Text("\(score)").font(AppFont.serif(26)).monospacedDigit()
+        }
+        .padding(.horizontal, 14).padding(.vertical, 9)
+        .frame(maxWidth: color == nil ? nil : .infinity)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(color ?? Palette.border))
+    }
+}
+
+// MARK: - Turn
+
+struct TurnView: View {
+    @Environment(GameModel.self) private var model
+    @State private var dragX: CGFloat = 0
+    @State private var cardOpacity: Double = 1
+    @State private var cardScale: CGFloat = 1
+    @State private var ringOpacity: Double = 0
+    @State private var ringColor = Palette.good
+    @State private var shakeX: CGFloat = 0
+    @State private var flying = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topRow
+            GeometryReader { geo in
+                cardStack(width: geo.size.width)
+            }
+            .padding(.vertical, 16)
+            actions
+            footer
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .onChange(of: model.cardID) { _, _ in
+            cardScale = 0.94; cardOpacity = 0
+            withAnimation(.easeOut(duration: 0.16)) { cardScale = 1; cardOpacity = 1 }
+        }
+        .onChange(of: model.flash) { _, ev in
+            guard let ev else { return }
+            if ev.outcome == .skip {
+                Task {
+                    withAnimation(.easeOut(duration: 0.1)) { shakeX = -12 }
+                    try? await Task.sleep(for: .milliseconds(100))
+                    withAnimation(.easeOut(duration: 0.15)) { shakeX = 0 }
+                }
+            } else {
+                ringColor = ev.outcome == .correct ? Palette.good : Palette.bad
+                ringOpacity = 1
+                withAnimation(.easeOut(duration: 0.3)) { ringOpacity = 0 }
+            }
+        }
+    }
+
+    // Equal side columns keep the timer centered however long the name is.
+    private var topRow: some View {
+        HStack(spacing: 10) {
+            Text(model.currentPlayer?.name ?? "")
+                .font(AppFont.inter(16, medium: true)).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            TimerButton()
+            Text("\(fmtPts(model.turnPoints)) pts")
+                .font(AppFont.inter(16, medium: true)).monospacedDigit().foregroundStyle(Palette.muted).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    private func cardStack(width: CGFloat) -> some View {
+        let canSwipe = model.turnActive && !model.paused && model.card != nil && !flying
+        return ZStack(alignment: .top) {
+            CardFace(card: model.card, color: model.currentColor, paused: model.paused)
+                .offset(x: shakeX)
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .strokeBorder(ringColor, lineWidth: 3)
+                .padding(-5)
+                .opacity(ringOpacity)
+                .allowsHitTesting(false)
+            HStack {
+                stamp("Got it +1", color: Palette.good, angle: -10)
+                    .opacity(dragX > 0 ? min(1, dragX / 90) : 0)
+                Spacer()
+                stamp("Taboo −1", color: Palette.bad, angle: 10)
+                    .opacity(dragX < 0 ? min(1, -dragX / 90) : 0)
+            }
+            .padding(.horizontal, 18).padding(.top, 22)
+            .allowsHitTesting(false)
+        }
+        .scaleEffect(cardScale)
+        .opacity(cardOpacity)
+        .offset(x: dragX)
+        .rotationEffect(.degrees(dragX / 20))
+        .gesture(
+            DragGesture(minimumDistance: 8)
+                .onChanged { v in if canSwipe { dragX = v.translation.width } }
+                .onEnded { v in
+                    guard canSwipe else { withAnimation(.easeOut(duration: 0.2)) { dragX = 0 }; return }
+                    let dx = v.translation.width
+                    let fast = abs(dx) > 40 && abs(v.velocity.width) > 500
+                    if abs(dx) > width * 0.28 || fast {
+                        let dir: CGFloat = dx > 0 ? 1 : -1
+                        flying = true
+                        withAnimation(.easeIn(duration: 0.18)) {
+                            dragX = dir * (width + 80)
+                            cardOpacity = 0
+                        }
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(180))
+                            dragX = 0
+                            flying = false
+                            model.mark(dir > 0 ? .correct : .taboo, swiped: true)
+                        }
+                    } else {
+                        withAnimation(.easeOut(duration: 0.2)) { dragX = 0 }
+                    }
+                }
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Swipe right if your team got it, left if you said a taboo word")
+    }
+
+    private func stamp(_ text: String, color: Color, angle: Double) -> some View {
+        Text(text)
+            .font(AppFont.inter(18, medium: true))
+            .foregroundStyle(color)
+            .padding(.horizontal, 14).padding(.vertical, 6)
+            .background(.black, in: Capsule())
+            .overlay(Capsule().strokeBorder(color, lineWidth: 1.5))
+            .rotationEffect(.degrees(angle))
+    }
+
+    private var actions: some View {
+        HStack(spacing: 10) {
+            PressButton(title: "Taboo", detail: "−1", kind: .red) { model.mark(.taboo) }
+            PressButton(title: "Skip", detail: "free", kind: .grey) { model.mark(.skip) }
+            PressButton(title: "Got it", detail: "+1", kind: .green) { model.mark(.correct) }
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            Button("Undo") { model.undo() }
+                .opacity(model.results.isEmpty ? 0 : 1)
+                .disabled(model.results.isEmpty)
+            Spacer()
+            Button("End turn") { model.askEndTurn() }
+        }
+        .font(AppFont.inter(15, medium: true))
+        .foregroundStyle(Palette.muted)
+        .buttonStyle(.plain)
+        .padding(.vertical, 10)
+    }
+}
+
+struct TimerButton: View {
+    @Environment(GameModel.self) private var model
+
+    var body: some View {
+        let secs = model.secondsLeft
+        let total = Double(model.game?.seconds ?? 60)
+        let p = max(0, min(1, model.remaining / total))
+        let low = secs <= 10 && !model.paused
+        Button { model.togglePause() } label: {
+            Text("\(secs)")
+                .font(AppFont.inter(28, medium: true)).monospacedDigit()
+                .frame(minWidth: 64)
+                .padding(.horizontal, 16).padding(.vertical, 4)
+                .background(low ? Palette.lowTime : .black, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(4)
+                .overlay(ClockRoundedRect(radius: 16).stroke(Color.white.opacity(0.12), lineWidth: 4).padding(2))
+                .overlay(ClockRoundedRect(radius: 16).trim(from: 1 - p, to: 1)
+                    .stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .butt)).padding(2)
+                    .animation(.linear(duration: 0.25), value: p))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(model.paused ? "Resume, \(secs) seconds left" : "Pause, \(secs) seconds left")
+    }
+}
+
+struct CardFace: View {
+    var card: Card?
+    var color: Color
+    var paused: Bool
+
+    var body: some View {
+        let word = card?.word ?? ""
+        let size: CGFloat = word.count > 22 ? 30 : word.count > 14 ? 36 : 46
+        VStack(spacing: 0) {
+            Text(word)
+                .font(AppFont.serif(size))
+                .foregroundStyle(color)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 22).padding(.top, 34).padding(.bottom, 28)
+                .background(
+                    RadialGradient(colors: [color.opacity(0.22), .clear], center: .top, startRadius: 0, endRadius: 260)
+                )
+                .overlay(alignment: .bottom) { Rectangle().fill(Palette.border).frame(height: 1) }
+            VStack(spacing: 0) {
+                ForEach(Array((card?.taboo ?? []).enumerated()), id: \.offset) { i, t in
+                    if i > 0 { Rectangle().fill(Palette.border).frame(height: 1) }
+                    Text(t)
+                        .font(AppFont.inter(24, medium: true))
+                        .foregroundStyle(Palette.dim)
+                        .minimumScaleFactor(0.6).lineLimit(1)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.vertical, 8)
+                }
+            }
+            .padding(.horizontal, 22).padding(.top, 8).padding(.bottom, 10)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Palette.surface)
+        .overlay {
+            if paused {
+                VStack(spacing: 6) {
+                    Text("Paused").font(AppFont.serif(40))
+                    Text("Tap the timer to resume").font(AppFont.inter(15)).foregroundStyle(Palette.muted)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Palette.surface)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.controlBorder))
+        .shadow(color: .black.opacity(0.5), radius: 30, y: 20)
+    }
+}
+
+/// Fires on touch-down so taps register instantly mid-game.
+struct PressButton: View {
+    var title: String
+    var detail: String
+    var kind: ButtonKind
+    var action: () -> Void
+    @State private var pressed = false
+
+    var body: some View {
+        VStack(spacing: 2) {
+            Text(title).font(AppFont.inter(18, medium: true))
+            Text(detail).font(AppFont.inter(13, medium: true)).opacity(0.8)
+        }
+        .frame(maxWidth: .infinity, minHeight: 84)
+        .foregroundStyle(fg)
+        .background(bg, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            if kind == .grey { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.controlBorder) }
+        }
+        .scaleEffect(pressed ? 0.96 : 1)
+        .animation(.easeOut(duration: 0.08), value: pressed)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    if !pressed { pressed = true; action() }
+                }
+                .onEnded { _ in pressed = false }
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { action() }
+    }
+
+    private var fg: Color {
+        switch kind {
+        case .green: Color(hex: 0x06251a)
+        case .red: Color(hex: 0x2e0a06)
+        default: Palette.dim
+        }
+    }
+    private var bg: Color {
+        switch kind {
+        case .green: Palette.good
+        case .red: Palette.bad
+        default: Palette.surface2
+        }
+    }
+}
+
+// MARK: - Turn summary
+
+struct SummaryView: View {
+    @Environment(GameModel.self) private var model
+
+    var body: some View {
+        let pts = model.turnPoints
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(model.summaryTitle).font(AppFont.inter(18)).foregroundStyle(Palette.sub)
+                Text(fmtPts(pts) + (abs(pts) == 1 ? " point" : " points"))
+                    .font(AppFont.serif(64)).padding(.vertical, 4)
+                Text("Tap a word to fix a mistake.").font(AppFont.inter(13)).foregroundStyle(Palette.muted).padding(.bottom, 14)
+                if model.results.isEmpty {
+                    Text("No words this turn").foregroundStyle(Palette.muted)
+                        .frame(maxWidth: .infinity).padding(.vertical, 20)
+                }
+                VStack(spacing: 8) {
+                    ForEach(model.results) { r in resultRow(r) }
+                }
+            }
+            .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 20)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Dock { Button("Save score") { model.confirmScore() }.appButton() }
+        }
+    }
+
+    private func resultRow(_ r: TurnResult) -> some View {
+        let tint: Color? = r.result == .correct ? Palette.good : r.result == .taboo ? Palette.bad : nil
+        let badge: Color = tint ?? Palette.muted
+        return Button { model.cycleResult(r.id) } label: {
+            HStack(spacing: 12) {
+                Text(r.card.word).font(AppFont.inter(17, medium: true)).multilineTextAlignment(.leading)
+                Spacer()
+                Text(r.result.label)
+                    .font(AppFont.inter(12, medium: true))
+                    .foregroundStyle(badge)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .overlay(Capsule().strokeBorder(badge))
+            }
+            .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 13)
+            .background((tint?.opacity(0.14) ?? Palette.surface), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(tint?.opacity(0.28) ?? Palette.border))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Changes the result")
+    }
+}
+
+// MARK: - Scores
+
+struct RankedList: View {
+    var rows: [RankRow]
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ForEach(rows) { r in
+                if let color = r.color { teamRow(r, color) } else { playerRow(r) }
+            }
+        }
+    }
+
+    private func playerRow(_ r: RankRow) -> some View {
+        HStack(spacing: 12) {
+            Text("\(r.rank)").font(AppFont.inter(17, medium: true)).foregroundStyle(Palette.muted).frame(width: 22, alignment: .leading)
+            (Text(r.name) + (r.isNext ? Text(" · up next").font(AppFont.inter(13)) : Text("")))
+                .font(AppFont.inter(17, medium: true)).lineLimit(1)
+            Spacer()
+            Text("\(r.score)").font(AppFont.inter(17, medium: true)).monospacedDigit()
+        }
+        .padding(.horizontal, 16).padding(.vertical, 15)
+        .background {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(r.isFirst
+                      ? AnyShapeStyle(LinearGradient(colors: [Color.white.opacity(0.09), Palette.surface], startPoint: .leading, endPoint: .trailing))
+                      : AnyShapeStyle(Palette.surface))
+        }
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(r.isNext ? .white : Palette.border))
+    }
+
+    private func teamRow(_ r: RankRow, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 12) {
+                Text("\(r.rank)").font(AppFont.inter(17, medium: true)).foregroundStyle(Palette.muted).frame(width: 22, alignment: .leading)
+                Text(r.name).font(AppFont.serifItalic(26)).foregroundStyle(color).lineLimit(1)
+                if r.isNext { Text("· up next").font(AppFont.inter(14)).foregroundStyle(Palette.sub) }
+                Spacer()
+                Text("\(r.score)").font(AppFont.serif(36)).monospacedDigit()
+            }
+            if let m = r.members {
+                Text(m).font(AppFont.inter(14)).foregroundStyle(Palette.sub).padding(.leading, 34)
+            }
+        }
+        .padding(.horizontal, 18).padding(.vertical, 16)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(color, lineWidth: 1.5))
+        .padding(r.isNext ? 3 : 0)
+        .overlay {
+            if r.isNext { RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(color, lineWidth: 2) }
+        }
+    }
+}
+
+struct BoardView: View {
+    @Environment(GameModel.self) private var model
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text("Scores").font(AppFont.serif(40))
+                    Spacer()
+                    LinkButton(title: "End game", systemImage: "flag") { model.askEndGame() }
+                }
+                Text("“\(model.game?.theme ?? "")” · \(model.progressText)")
+                    .font(AppFont.inter(15)).foregroundStyle(Palette.sub).padding(.top, 6)
+                RankedList(rows: model.rankedRows(highlightNext: true)).padding(.top, 16)
+            }
+            .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 20)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Dock { Button("Next: \(model.currentPlayer?.name ?? "")") { model.showReady() }.appButton() }
+        }
+    }
+}
+
+struct GameOverView: View {
+    @Environment(GameModel.self) private var model
+
+    var body: some View {
+        let leaders = model.leaders
+        let tie = leaders.names.count > 1
+        let canGo = model.resultsCanGo
+        let g = model.game
+        let rounds = g?.round ?? 1
+        ScrollView {
+            VStack(spacing: 0) {
+                Text(tie ? "🤝" : "🏆").font(.system(size: 60)).padding(.top, 18).padding(.bottom, 4)
+                Text(tie ? (canGo ? "It's a tie!" : "Tie: \(joinNames(leaders.names))") : "\(leaders.names.first ?? "") wins!")
+                    .font(AppFont.serif(40)).multilineTextAlignment(.center)
+                Text(tie && canGo
+                     ? "\(joinNames(leaders.names)) are tied at \(leaders.score)."
+                     : "“\(g?.theme ?? "")” · \(rounds == 1 ? "1 round" : "\(rounds) rounds")"
+                        + (g?.sdPlayed == true ? " + sudden death" : "")
+                        + (g?.deck.isEmpty == true ? " · out of words" : ""))
+                    .font(AppFont.inter(15)).foregroundStyle(Palette.sub).multilineTextAlignment(.center)
+                    .padding(.top, 6)
+                RankedList(rows: model.rankedRows(highlightNext: false)).padding(.top, 20)
+            }
+            .padding(.horizontal, 20).padding(.bottom, 20)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Dock {
+                if tie && canGo {
+                    Text(model.isTeams
+                         ? "Sudden death: each team takes one more turn. Most points wins."
+                         : "Sudden death: \(joinNames(leaders.names)) each take one more turn. Most points wins.")
+                        .font(AppFont.inter(13)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                    Button("Sudden death") { model.suddenDeath() }.appButton()
+                }
+                if canGo {
+                    Button("Play another round") { model.playAnotherRound() }.appButton(tie ? .light : .primary)
+                    Button("Finish game") { model.finishGame() }.appButton(.light)
+                } else {
+                    Button("New game, same players") { model.newGameSamePlayers() }.appButton()
+                }
+                Button { model.startOver() } label: {
+                    Label("Start over", systemImage: "arrow.counterclockwise")
+                }
+                .appButton(.ghost)
+            }
+        }
+    }
+}

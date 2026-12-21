@@ -1,0 +1,1002 @@
+[
+{
+"word": "Airport",
+"taboo": [
+"Plane",
+"Flight",
+"Gate",
+"Luggage",
+"Travel"
+]
+},
+{
+"word": "Birthday",
+"taboo": [
+"Cake",
+"Candles",
+"Party",
+"Age",
+"Present"
+]
+},
+{
+"word": "Beach",
+"taboo": [
+"Sand",
+"Ocean",
+"Waves",
+"Sun",
+"Towel"
+]
+},
+{
+"word": "Coffee",
+"taboo": [
+"Drink",
+"Caffeine",
+"Morning",
+"Cup",
+"Beans"
+]
+},
+{
+"word": "Dentist",
+"taboo": [
+"Teeth",
+"Doctor",
+"Cavity",
+"Brush",
+"Floss"
+]
+},
+{
+"word": "Elephant",
+"taboo": [
+"Trunk",
+"Big",
+"Gray",
+"Africa",
+"Tusk"
+]
+},
+{
+"word": "Firefighter",
+"taboo": [
+"Fire",
+"Truck",
+"Hose",
+"Burn",
+"Rescue"
+]
+},
+{
+"word": "Guitar",
+"taboo": [
+"Strings",
+"Music",
+"Play",
+"Instrument",
+"Rock"
+]
+},
+{
+"word": "Hospital",
+"taboo": [
+"Doctor",
+"Nurse",
+"Sick",
+"Patient",
+"Emergency"
+]
+},
+{
+"word": "Ice cream",
+"taboo": [
+"Cold",
+"Cone",
+"Scoop",
+"Dessert",
+"Vanilla"
+]
+},
+{
+"word": "Jungle",
+"taboo": [
+"Trees",
+"Forest",
+"Tarzan",
+"Wild",
+"Rain"
+]
+},
+{
+"word": "Kangaroo",
+"taboo": [
+"Australia",
+"Hop",
+"Pouch",
+"Jump",
+"Baby"
+]
+},
+{
+"word": "Library",
+"taboo": [
+"Books",
+"Read",
+"Quiet",
+"Borrow",
+"Shelf"
+]
+},
+{
+"word": "Microwave",
+"taboo": [
+"Heat",
+"Kitchen",
+"Food",
+"Popcorn",
+"Oven"
+]
+},
+{
+"word": "Nightmare",
+"taboo": [
+"Dream",
+"Sleep",
+"Scary",
+"Bad",
+"Wake"
+]
+},
+{
+"word": "Octopus",
+"taboo": [
+"Eight",
+"Arms",
+"Ocean",
+"Ink",
+"Tentacles"
+]
+},
+{
+"word": "Passport",
+"taboo": [
+"Travel",
+"Country",
+"Photo",
+"Border",
+"Stamp"
+]
+},
+{
+"word": "Rainbow",
+"taboo": [
+"Colors",
+"Rain",
+"Sky",
+"Arc",
+"Pot of gold"
+]
+},
+{
+"word": "Snowman",
+"taboo": [
+"Snow",
+"Winter",
+"Carrot",
+"Frosty",
+"Build"
+]
+},
+{
+"word": "Toothbrush",
+"taboo": [
+"Teeth",
+"Brush",
+"Paste",
+"Bathroom",
+"Clean"
+]
+},
+{
+"word": "Umbrella",
+"taboo": [
+"Rain",
+"Wet",
+"Open",
+"Shade",
+"Cover"
+]
+},
+{
+"word": "Vampire",
+"taboo": [
+"Blood",
+"Dracula",
+"Bite",
+"Fangs",
+"Night"
+]
+},
+{
+"word": "Wedding",
+"taboo": [
+"Marry",
+"Bride",
+"Groom",
+"Ring",
+"Ceremony"
+]
+},
+{
+"word": "Yoga",
+"taboo": [
+"Stretch",
+"Mat",
+"Pose",
+"Exercise",
+"Breathe"
+]
+},
+{
+"word": "Zoo",
+"taboo": [
+"Animals",
+"Cage",
+"Visit",
+"Lion",
+"Keeper"
+]
+},
+{
+"word": "Alarm clock",
+"taboo": [
+"Wake",
+"Morning",
+"Ring",
+"Snooze",
+"Time"
+]
+},
+{
+"word": "Basketball",
+"taboo": [
+"Hoop",
+"Dribble",
+"Court",
+"NBA",
+"Ball"
+]
+},
+{
+"word": "Camera",
+"taboo": [
+"Photo",
+"Picture",
+"Lens",
+"Flash",
+"Snap"
+]
+},
+{
+"word": "Dinosaur",
+"taboo": [
+"Extinct",
+"Fossil",
+"T-Rex",
+"Jurassic",
+"Big"
+]
+},
+{
+"word": "Earthquake",
+"taboo": [
+"Shake",
+"Ground",
+"Richter",
+"Fault",
+"Disaster"
+]
+},
+{
+"word": "Fireworks",
+"taboo": [
+"Explode",
+"Sky",
+"Fourth of July",
+"Bang",
+"Colors"
+]
+},
+{
+"word": "Garden",
+"taboo": [
+"Plants",
+"Flowers",
+"Grow",
+"Dirt",
+"Vegetables"
+]
+},
+{
+"word": "Halloween",
+"taboo": [
+"October",
+"Costume",
+"Candy",
+"Trick",
+"Pumpkin"
+]
+},
+{
+"word": "Igloo",
+"taboo": [
+"Ice",
+"Snow",
+"House",
+"Eskimo",
+"Cold"
+]
+},
+{
+"word": "Jellyfish",
+"taboo": [
+"Sting",
+"Ocean",
+"Tentacles",
+"Clear",
+"Float"
+]
+},
+{
+"word": "Ketchup",
+"taboo": [
+"Tomato",
+"Red",
+"Sauce",
+"Fries",
+"Heinz"
+]
+},
+{
+"word": "Lighthouse",
+"taboo": [
+"Light",
+"Ships",
+"Coast",
+"Tower",
+"Beam"
+]
+},
+{
+"word": "Mirror",
+"taboo": [
+"Reflection",
+"Look",
+"Glass",
+"Image",
+"Bathroom"
+]
+},
+{
+"word": "Netflix",
+"taboo": [
+"Stream",
+"Movies",
+"Shows",
+"Watch",
+"Binge"
+]
+},
+{
+"word": "Orchestra",
+"taboo": [
+"Music",
+"Instruments",
+"Conductor",
+"Symphony",
+"Play"
+]
+},
+{
+"word": "Pirate",
+"taboo": [
+"Ship",
+"Treasure",
+"Parrot",
+"Eye patch",
+"Arr"
+]
+},
+{
+"word": "Queen",
+"taboo": [
+"King",
+"Royal",
+"Crown",
+"England",
+"Throne"
+]
+},
+{
+"word": "Robot",
+"taboo": [
+"Machine",
+"Metal",
+"Artificial",
+"Beep",
+"Computer"
+]
+},
+{
+"word": "Sunscreen",
+"taboo": [
+"Sun",
+"Burn",
+"SPF",
+"Lotion",
+"Beach"
+]
+},
+{
+"word": "Tornado",
+"taboo": [
+"Wind",
+"Twister",
+"Storm",
+"Spin",
+"Kansas"
+]
+},
+{
+"word": "Unicorn",
+"taboo": [
+"Horn",
+"Horse",
+"Magic",
+"Rainbow",
+"Mythical"
+]
+},
+{
+"word": "Volcano",
+"taboo": [
+"Lava",
+"Erupt",
+"Mountain",
+"Hot",
+"Magma"
+]
+},
+{
+"word": "Waterfall",
+"taboo": [
+"Water",
+"Fall",
+"River",
+"Niagara",
+"Cliff"
+]
+},
+{
+"word": "X-ray",
+"taboo": [
+"Bones",
+"Doctor",
+"Picture",
+"Hospital",
+"Scan"
+]
+},
+{
+"word": "Yawn",
+"taboo": [
+"Tired",
+"Mouth",
+"Sleepy",
+"Bored",
+"Open"
+]
+},
+{
+"word": "Zipper",
+"taboo": [
+"Jacket",
+"Close",
+"Pants",
+"Teeth",
+"Fly"
+]
+},
+{
+"word": "Astronaut",
+"taboo": [
+"Space",
+"Moon",
+"NASA",
+"Rocket",
+"Suit"
+]
+},
+{
+"word": "Backpack",
+"taboo": [
+"School",
+"Bag",
+"Carry",
+"Straps",
+"Books"
+]
+},
+{
+"word": "Cactus",
+"taboo": [
+"Desert",
+"Spikes",
+"Plant",
+"Water",
+"Prickly"
+]
+},
+{
+"word": "Detective",
+"taboo": [
+"Mystery",
+"Clue",
+"Solve",
+"Crime",
+"Sherlock"
+]
+},
+{
+"word": "Escalator",
+"taboo": [
+"Stairs",
+"Moving",
+"Mall",
+"Up",
+"Down"
+]
+},
+{
+"word": "Flamingo",
+"taboo": [
+"Pink",
+"Bird",
+"Leg",
+"Stand",
+"Florida"
+]
+},
+{
+"word": "Gym",
+"taboo": [
+"Exercise",
+"Workout",
+"Weights",
+"Fit",
+"Treadmill"
+]
+},
+{
+"word": "Hammock",
+"taboo": [
+"Hang",
+"Relax",
+"Trees",
+"Swing",
+"Nap"
+]
+},
+{
+"word": "Island",
+"taboo": [
+"Water",
+"Surrounded",
+"Beach",
+"Ocean",
+"Land"
+]
+},
+{
+"word": "Jigsaw puzzle",
+"taboo": [
+"Pieces",
+"Fit",
+"Picture",
+"Edges",
+"Box"
+]
+},
+{
+"word": "Karaoke",
+"taboo": [
+"Sing",
+"Song",
+"Microphone",
+"Lyrics",
+"Bar"
+]
+},
+{
+"word": "Lemonade",
+"taboo": [
+"Lemon",
+"Drink",
+"Sour",
+"Sugar",
+"Stand"
+]
+},
+{
+"word": "Marathon",
+"taboo": [
+"Run",
+"Miles",
+"Race",
+"Long",
+"26"
+]
+},
+{
+"word": "Nap",
+"taboo": [
+"Sleep",
+"Short",
+"Afternoon",
+"Rest",
+"Tired"
+]
+},
+{
+"word": "Ostrich",
+"taboo": [
+"Bird",
+"Fly",
+"Big",
+"Sand",
+"Head"
+]
+},
+{
+"word": "Pancake",
+"taboo": [
+"Breakfast",
+"Syrup",
+"Flip",
+"Flat",
+"Batter"
+]
+},
+{
+"word": "Quarantine",
+"taboo": [
+"Sick",
+"Isolate",
+"Stay",
+"Home",
+"Covid"
+]
+},
+{
+"word": "Roller coaster",
+"taboo": [
+"Ride",
+"Loop",
+"Theme park",
+"Scream",
+"Fast"
+]
+},
+{
+"word": "Sandwich",
+"taboo": [
+"Bread",
+"Lunch",
+"Slice",
+"Meat",
+"Sub"
+]
+},
+{
+"word": "Tattoo",
+"taboo": [
+"Ink",
+"Skin",
+"Needle",
+"Art",
+"Permanent"
+]
+},
+{
+"word": "Uber",
+"taboo": [
+"Ride",
+"Car",
+"App",
+"Driver",
+"Lyft"
+]
+},
+{
+"word": "Vacation",
+"taboo": [
+"Trip",
+"Holiday",
+"Travel",
+"Relax",
+"Break"
+]
+},
+{
+"word": "Wi-Fi",
+"taboo": [
+"Internet",
+"Password",
+"Signal",
+"Connect",
+"Router"
+]
+},
+{
+"word": "Yo-yo",
+"taboo": [
+"String",
+"Toy",
+"Up",
+"Down",
+"Spin"
+]
+},
+{
+"word": "Zombie",
+"taboo": [
+"Undead",
+"Brains",
+"Walking",
+"Dead",
+"Bite"
+]
+},
+{
+"word": "Avocado",
+"taboo": [
+"Green",
+"Guacamole",
+"Toast",
+"Fruit",
+"Pit"
+]
+},
+{
+"word": "Bubble",
+"taboo": [
+"Soap",
+"Blow",
+"Pop",
+"Round",
+"Float"
+]
+},
+{
+"word": "Chess",
+"taboo": [
+"Board",
+"Checkmate",
+"King",
+"Pieces",
+"Game"
+]
+},
+{
+"word": "Dragon",
+"taboo": [
+"Fire",
+"Fly",
+"Mythical",
+"Wings",
+"Breathe"
+]
+},
+{
+"word": "Emoji",
+"taboo": [
+"Smile",
+"Text",
+"Phone",
+"Face",
+"Icon"
+]
+},
+{
+"word": "Ferris wheel",
+"taboo": [
+"Ride",
+"Round",
+"Carnival",
+"High",
+"Spin"
+]
+},
+{
+"word": "Ghost",
+"taboo": [
+"Spirit",
+"Boo",
+"Haunted",
+"Dead",
+"Scary"
+]
+},
+{
+"word": "Hiccup",
+"taboo": [
+"Breath",
+"Stop",
+"Sound",
+"Scare",
+"Water"
+]
+},
+{
+"word": "Instagram",
+"taboo": [
+"Photo",
+"Post",
+"App",
+"Social",
+"Followers"
+]
+},
+{
+"word": "Juggle",
+"taboo": [
+"Balls",
+"Throw",
+"Catch",
+"Circus",
+"Many"
+]
+},
+{
+"word": "Kite",
+"taboo": [
+"Fly",
+"Wind",
+"String",
+"Sky",
+"Tail"
+]
+},
+{
+"word": "Lottery",
+"taboo": [
+"Win",
+"Ticket",
+"Money",
+"Numbers",
+"Jackpot"
+]
+},
+{
+"word": "Moustache",
+"taboo": [
+"Hair",
+"Lip",
+"Face",
+"Beard",
+"Shave"
+]
+},
+{
+"word": "Ninja",
+"taboo": [
+"Japan",
+"Sword",
+"Stealth",
+"Black",
+"Fight"
+]
+},
+{
+"word": "Origami",
+"taboo": [
+"Paper",
+"Fold",
+"Japan",
+"Crane",
+"Art"
+]
+},
+{
+"word": "Pajamas",
+"taboo": [
+"Sleep",
+"Night",
+"Clothes",
+"Bed",
+"Comfortable"
+]
+},
+{
+"word": "Quicksand",
+"taboo": [
+"Sink",
+"Sand",
+"Trap",
+"Stuck",
+"Desert"
+]
+},
+{
+"word": "Recipe",
+"taboo": [
+"Cook",
+"Ingredients",
+"Food",
+"Instructions",
+"Kitchen"
+]
+},
+{
+"word": "Selfie",
+"taboo": [
+"Photo",
+"Picture",
+"Phone",
+"Camera",
+"Yourself"
+]
+},
+{
+"word": "Trampoline",
+"taboo": [
+"Jump",
+"Bounce",
+"High",
+"Backyard",
+"Spring"
+]
+},
+{
+"word": "Video game",
+"taboo": [
+"Play",
+"Console",
+"Controller",
+"Nintendo",
+"Xbox"
+]
+},
+{
+"word": "Wallet",
+"taboo": [
+"Money",
+"Cards",
+"Pocket",
+"Leather",
+"Cash"
+]
+},
+{
+"word": "Toaster",
+"taboo": [
+"Bread",
+"Toast",
+"Kitchen",
+"Pop",
+"Brown"
+]
+},
+{
+"word": "Sneeze",
+"taboo": [
+"Nose",
+"Bless you",
+"Achoo",
+"Cold",
+"Allergy"
+]
+}
+]
