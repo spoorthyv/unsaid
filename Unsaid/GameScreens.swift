@@ -59,7 +59,7 @@ struct ReadyView: View {
             HStack {
                 Text(model.progressText).font(AppFont.inter(15)).foregroundStyle(Palette.sub)
                 Spacer()
-                LinkButton(title: "End game", systemImage: "flag") { model.cancelCountdown(); model.askEndGame() }
+                LinkButton(title: "End game") { model.cancelCountdown(); model.askEndGame() }
             }
             .padding(.horizontal, 20).padding(.top, 12)
             MiniScores().padding(.top, 12)
@@ -378,7 +378,10 @@ struct TurnView: View {
     private var actions: some View {
         HStack(spacing: 10) {
             PressButton(title: "Taboo", detail: "−1", kind: .red) { model.mark(.taboo) }
-            PressButton(title: "Skip", kind: .grey) { model.mark(.skip) }
+            PressButton(title: "Skip", detail: model.skipsLeft.map { "\($0) left" }, kind: .grey) { model.mark(.skip) }
+                .opacity(model.skipsLeft == 0 ? 0.35 : 1)
+                .disabled(model.skipsLeft == 0)
+                .animation(.easeOut(duration: 0.15), value: model.skipsLeft)
             PressButton(title: "Got it", detail: "+1", kind: .green) { model.mark(.correct) }
         }
     }

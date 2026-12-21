@@ -26,11 +26,15 @@ struct SetupView: View {
                         .padding(.top, 14)
                 }
 
-                fieldHead("Category") { EmptyView() }
+                // Tighter under Shuffle teams, which already adds space of its own.
+                fieldHead("Category", top: teams && model.setup.players.count > 1 ? 12 : 22) { EmptyView() }
                 themePills
 
                 FieldLabel(text: "Turn length").padding(.top, 22).padding(.bottom, 10)
                 timePicker
+
+                FieldLabel(text: "Skips per turn").padding(.top, 22).padding(.bottom, 10)
+                skipPicker
 
                 if let e = model.setupError { ErrorBox(text: e).padding(.top, 18) }
 
@@ -112,13 +116,14 @@ struct SetupView: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private func fieldHead<Trailing: View>(_ title: String, @ViewBuilder trailing: () -> Trailing) -> some View {
+    private func fieldHead<Trailing: View>(_ title: String, top: CGFloat = 22,
+                                           @ViewBuilder trailing: () -> Trailing) -> some View {
         HStack(alignment: .firstTextBaseline) {
             FieldLabel(text: title)
             Spacer()
             trailing()
         }
-        .padding(.top, 22).padding(.bottom, 10)
+        .padding(.top, top).padding(.bottom, 10)
     }
 
     // MARK: Themes
@@ -184,18 +189,37 @@ struct SetupView: View {
     private var timePicker: some View {
         HStack(spacing: 8) {
             ForEach([30, 60, 90, 120], id: \.self) { s in
-                let on = model.setup.seconds == s
-                Button { model.setup.seconds = s } label: {
-                    Text("\(s)s")
-                        .font(AppFont.inter(16, medium: true)).monospacedDigit()
-                        .frame(maxWidth: .infinity).padding(.vertical, 13)
-                        .foregroundStyle(on ? Palette.onAccent : Palette.dim)
-                        .background(on ? Color.white : Palette.surface2, in: Capsule())
-                        .overlay(Capsule().strokeBorder(on ? .clear : Palette.border))
-                }
-                .buttonStyle(.plain)
+                optionPill("\(s)s", on: model.setup.seconds == s) { model.setup.seconds = s }
             }
         }
+    }
+
+    private var skipPicker: some View {
+        HStack(spacing: 8) {
+            ForEach([3, 5, 0], id: \.self) { n in
+                let value: Int? = n == 0 ? nil : n
+                optionPill(n == 0 ? nil : "\(n)", icon: n == 0 ? "infinity" : nil,
+                           on: model.setup.skips == value) { model.setup.skips = value }
+                    .accessibilityLabel(n == 0 ? "Unlimited skips" : "\(n) skips")
+            }
+        }
+    }
+
+    private func optionPill(_ title: String?, icon: String? = nil, on: Bool,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Group {
+                if let icon { Image(systemName: icon).font(.system(size: 17, weight: .semibold)) }
+                else { Text(title ?? "") }
+            }
+                .font(AppFont.inter(16, medium: true)).monospacedDigit()
+                .frame(minHeight: 20)
+                .frame(maxWidth: .infinity).padding(.vertical, 13)
+                .foregroundStyle(on ? Palette.onAccent : Palette.dim)
+                .background(on ? Color.white : Palette.surface2, in: Capsule())
+                .overlay(Capsule().strokeBorder(on ? .clear : Palette.border))
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: Players

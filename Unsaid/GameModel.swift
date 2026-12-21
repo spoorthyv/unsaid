@@ -282,7 +282,7 @@ final class GameModel {
     func cancelLoading() { generateTask?.cancel() }
 
     private func startGame(theme: String, cards: [Card]) {
-        var g = Game(theme: theme, seconds: setup.seconds, mode: setup.mode,
+        var g = Game(theme: theme, seconds: setup.seconds, skips: setup.skips, mode: setup.mode,
                      players: setup.players.map { Player(name: $0, team: teamOf($0)) },
                      deck: cards.shuffled(), totalCards: cards.count)
         if g.mode == .teams {
@@ -456,8 +456,15 @@ final class GameModel {
         }
     }
 
+    /// Skips left this turn; nil when unlimited.
+    var skipsLeft: Int? {
+        guard let limit = game?.skips else { return nil }
+        return max(0, limit - results.filter { $0.result == .skip }.count)
+    }
+
     func mark(_ outcome: Outcome, swiped: Bool = false) {
         guard turnActive, let c = card, !paused else { return }
+        if outcome == .skip, skipsLeft == 0 { return }
         results.append(TurnResult(card: c, result: outcome))
         if outcome == .skip { game?.deck.append(c) }   // skipped words go to the bottom of the pile
         if !swiped { flash = FlashEvent(outcome: outcome) }
@@ -520,7 +527,10 @@ final class GameModel {
     func cycleResult(_ id: UUID) {
         guard let i = results.firstIndex(where: { $0.id == id }) else { return }
         let prev = results[i].result
-        results[i].result = prev.next
+        var next = prev.next
+        // Out of skips: tapping past Taboo goes straight back to Got it.
+        if next == .skip, skipsLeft == 0 { next = next.next }
+        results[i].result = next
         // Keep the deck consistent: skipped words live at the bottom of the pile, others are used up.
         if prev == .skip, let j = game?.deck.lastIndex(of: results[i].card) { game?.deck.remove(at: j) }
         if results[i].result == .skip { game?.deck.append(results[i].card) }

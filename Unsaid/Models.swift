@@ -20,6 +20,8 @@ enum Mode: String, Codable { case teams, solo }
 struct SetupState: Codable {
     var players: [String] = []
     var seconds: Int = 60
+    /// Skips allowed per turn; nil means unlimited.
+    var skips: Int? = nil
     var mode: Mode = .teams
     var team: [String: Int] = [:]          // player name -> 0 or 1
     var teamNames: [String] = ["Team 1", "Team 2"]
@@ -54,6 +56,8 @@ struct SuddenDeath: Codable {
 struct Game: Codable {
     var theme: String
     var seconds: Int
+    /// Skips allowed per turn; nil means unlimited.
+    var skips: Int? = nil
     var mode: Mode
     var players: [Player]
     var deck: [Card]

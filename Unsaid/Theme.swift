@@ -101,11 +101,13 @@ extension View {
 
 struct LinkButton: View {
     var title: String
-    var systemImage: String
+    var systemImage: String? = nil
     var action: () -> Void
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: systemImage)
+            Group {
+                if let systemImage { Label(title, systemImage: systemImage) } else { Text(title) }
+            }
                 .font(AppFont.inter(15, medium: true))
                 .foregroundStyle(.white)
                 .padding(.vertical, 6)
