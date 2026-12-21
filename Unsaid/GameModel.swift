@@ -1,8 +1,9 @@
 import SwiftUI
+import StoreKit
 import UIKit
 
 enum Screen { case setup, loading, ready, turn, summary, over }
-enum ThemeSelection: Equatable { case none, draft, saved(String) }
+enum ThemeSelection: Equatable { case none, saved(String) }
 
 struct ConfirmPrompt: Identifiable {
     let id = UUID()
@@ -37,14 +38,17 @@ final class GameModel {
     // MARK: Setup state
     var setup: SetupState { didSet { Store.saveSetup(setup) } }
     var library: [ThemeSet]
-    var draft: String? = nil
     var selection: ThemeSelection = .none
     var setupError: String?
-    var hasKey: Bool
     var resumeGame: Game?
-    var showKeySheet = false
     var confirm: ConfirmPrompt?
-    private var afterKeySaved: (() -> Void)?
+
+    // New category (the + button)
+    let purchases = Purchases()
+    var showCategorySheet = false
+    var categoryPrompt = ""
+    var categoryError: String?
+    var categoryBusy = false
 
     // MARK: Game state
     var game: Game?
@@ -71,7 +75,6 @@ final class GameModel {
     init() {
         setup = Store.loadSetup() ?? SetupState()
         library = Store.loadLibrary()
-        hasKey = KeyStore.get() != nil
         clearThemeSelection()
         refreshResume()
     }
@@ -81,7 +84,6 @@ final class GameModel {
     var currentTheme: String {
         switch selection {
         case .none: ""
-        case .draft: draft ?? ""
         case .saved(let t): t
         }
     }
@@ -90,7 +92,8 @@ final class GameModel {
         library.sorted { a, b in
             let ga = a.theme.normalizedTheme == "general", gb = b.theme.normalizedTheme == "general"
             if ga != gb { return ga }
-            return a.updatedAt > b.updatedAt
+            // Oldest first, so a new category lands at the end of the row (just before +).
+            return a.updatedAt < b.updatedAt
         }
     }
 
@@ -106,26 +109,11 @@ final class GameModel {
     }
 
     func clearThemeSelection() {
-        draft = nil
         selection = .saved(Store.generalTheme)
-    }
-
-    func addDraft() {
-        if draft == nil { draft = "" }
-        selection = .draft
-        setupError = nil
-    }
-
-    func setDraft(_ text: String) {
-        draft = text
-        selection = .draft
-        setupError = nil
     }
 
     func select(_ set: ThemeSet) {
         selection = .saved(set.theme)
-        // Drop an empty "new theme" pill once something else is picked.
-        if let d = draft, d.trimmingCharacters(in: .whitespaces).isEmpty { draft = nil }
         setupError = nil
     }
 
@@ -134,24 +122,6 @@ final class GameModel {
             library.removeAll { $0.id == set.id }
             Store.saveLibrary(library)
             if isSelected(set) { selection = .none }
-        }
-    }
-
-    var canRegenerate: Bool {
-        guard let set = findSet(currentTheme) else { return false }
-        return !set.builtin && set.theme.normalizedTheme != "general"
-    }
-
-    func regenerate() {
-        guard let set = findSet(currentTheme) else { return }
-        guard let key = KeyStore.get() else {
-            setupError = "Add your Claude API key first (the key button, top right)."
-            openKeySheet { [self] in regenerate() }
-            return
-        }
-        confirm = ConfirmPrompt(title: "Replace the words for “\(set.theme)” with \(ClaudeService.cardCount) new ones?", confirm: "Replace") { [self] in
-            setupError = nil
-            generate(theme: set.theme, key: key, avoid: set.cards.map(\.word), rebuild: true)
         }
     }
 
@@ -207,28 +177,6 @@ final class GameModel {
         return playersOK && !currentTheme.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
-    // MARK: - API key
-
-    func openKeySheet(then: (() -> Void)? = nil) {
-        afterKeySaved = then
-        showKeySheet = true
-    }
-
-    func saveKey(_ value: String) {
-        let v = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        KeyStore.set(v.isEmpty ? nil : v)
-        hasKey = !v.isEmpty
-        let then = afterKeySaved
-        afterKeySaved = nil
-        showKeySheet = false
-        if hasKey {
-            setupError = nil
-            if let then { Task { @MainActor in try? await Task.sleep(for: .milliseconds(400)); then() } }
-        }
-    }
-
-    func cancelKeySheet() { afterKeySaved = nil; showKeySheet = false }
-
     // MARK: - Saved game
 
     func refreshResume() {
@@ -256,52 +204,75 @@ final class GameModel {
         if setup.mode == .teams {
             if teamMembers(0).count < 2 || teamMembers(1).count < 2 { setupError = "Each team needs at least 2 players."; return }
         } else if setup.players.count < 2 { setupError = "Add at least 2 players."; return }
-        if theme.isEmpty { setupError = "Pick a theme."; return }
+        guard let set = findSet(theme) else { setupError = "Pick a category."; return }
         setupError = nil
-
-        if let set = findSet(theme) {
-            return startGame(theme: set.theme, cards: set.cards)
-        }
-        guard let key = KeyStore.get() else {
-            setupError = "Add your Claude API key first (the key button, top right)."
-            openKeySheet { [self] in start() }
-            return
-        }
-        generate(theme: theme, key: key, avoid: [], rebuild: false)
+        startGame(theme: set.theme, cards: set.cards)
     }
 
-    private func generate(theme: String, key: String, avoid: [String], rebuild: Bool) {
-        loadingTheme = theme
+    // MARK: - New category ($0.99)
+
+    func openCategorySheet() {
+        categoryError = nil
+        showCategorySheet = true
+        Task { await purchases.refresh() }
+    }
+
+    /// Pays (or reuses an unused purchase), then has the server write the cards.
+    func createCategory() {
+        let prompt = categoryPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !prompt.isEmpty, !categoryBusy else { return }
+        categoryError = nil
+        categoryBusy = true
+        Task { [self] in
+            do {
+                guard let purchase = try await purchases.purchaseForDeck() else { categoryBusy = false; return }
+                categoryBusy = false
+                showCategorySheet = false
+                generate(prompt: prompt, purchase: purchase)
+            } catch {
+                categoryBusy = false
+                categoryError = error.localizedDescription
+            }
+        }
+    }
+
+    private func generate(prompt: String, purchase: (transaction: StoreKit.Transaction, jws: String)) {
+        loadingTheme = prompt
         loadingCount = 0
         screen = .loading
         generateTask = Task { [self] in
             do {
-                let cards = try await ClaudeService.generate(theme: theme, key: key, avoid: avoid) { [self] n in
+                let deck = try await DeckService.generate(prompt: prompt, transactionJWS: purchase.jws) { [self] n in
                     loadingCount = n
                 }
                 try Task.checkCancellation()
-                saveToLibrary(theme, cards, replace: rebuild)
-                if rebuild {
-                    // Back to setup with the rebuilt theme still picked.
-                    draft = nil
-                    selection = .saved(theme)
-                    screen = .setup
-                    return
-                }
-                draft = nil
-                selection = .saved(theme)
-                startGame(theme: theme, cards: cards)
+                let title = uniqueTitle(deck.title)
+                saveToLibrary(title, deck.cards, replace: true)
+                selection = .saved(title)
+                // Only now is the purchase used up.
+                await purchases.finish(purchase.transaction)
+                categoryPrompt = ""
+                setupError = nil
+                screen = .setup
             } catch {
                 if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled {
-                    screen = .setup
-                    return
+                    setupError = "Stopped. You've already paid for this one — tap + and Generate to get your words without paying again."
+                } else if error is URLError {
+                    setupError = "Couldn't reach the word generator. Check your connection and try again — you won't be charged again."
+                } else {
+                    setupError = error.localizedDescription
                 }
-                setupError = error is URLError
-                    ? "Couldn't reach Claude. Check your connection and try again."
-                    : error.localizedDescription
                 screen = .setup
             }
         }
+    }
+
+    /// "90s Movies", or "90s Movies 2" if that name is already taken.
+    private func uniqueTitle(_ title: String) -> String {
+        guard findSet(title) != nil else { return title }
+        var n = 2
+        while findSet("\(title) \(n)") != nil { n += 1 }
+        return "\(title) \(n)"
     }
 
     func cancelLoading() { generateTask?.cancel() }

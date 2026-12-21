@@ -1,0 +1,13 @@
+name = "unsaid-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+BUNDLE_ID = "com.spoorthyv.unsaid"
+PRODUCT_ID = "com.spoorthyv.unsaid.category"
+MODEL = "claude-opus-5-5"
+
+# Create with:  npx wrangler kv namespace create DECKS   then paste the id it prints here.
+[[kv_namespaces]]
+binding = "DECKS"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"

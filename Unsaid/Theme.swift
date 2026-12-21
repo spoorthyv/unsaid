@@ -118,6 +118,20 @@ struct LinkButton: View {
 
 /// Dock pinned to the bottom of a screen; content scrolls under it.
 /// iOS 26 and later: a floating Liquid Glass panel. Earlier: a frosted bar.
+extension View {
+    /// A floating dark Liquid Glass panel with a thin light border (frosted material before iOS 26).
+    @ViewBuilder func glassPanel(cornerRadius: CGFloat = 26) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.tint(.black.opacity(0.55)), in: shape)
+                .overlay(shape.strokeBorder(Color.white.opacity(0.28), lineWidth: 1))
+        } else {
+            self.background(.ultraThinMaterial, in: shape)
+                .overlay(shape.strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+        }
+    }
+}
+
 struct Dock<Content: View>: View {
     /// Draws a thin light outline around the glass panel.
     var bordered = false
@@ -162,7 +176,8 @@ struct Dock<Content: View>: View {
 struct FieldLabel: View {
     var text: String
     var body: some View {
-        Text(text).font(AppFont.serif(22)).foregroundStyle(.white)
+        // Same face as the Teams / Solo picker.
+        Text(text).font(AppFont.inter(16, medium: true)).foregroundStyle(.white)
     }
 }
 
