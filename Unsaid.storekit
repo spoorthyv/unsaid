@@ -9,12 +9,12 @@
       "localizations" : [
         {
           "description" : "100 cards for a category you describe.",
-          "displayName" : "Custom category",
+          "displayName" : "Custom Category",
           "locale" : "en_US"
         }
       ],
       "productID" : "com.spoorthyv.unsaid.category",
-      "referenceName" : "Custom category",
+      "referenceName" : "Custom Category",
       "type" : "Consumable"
     }
   ],

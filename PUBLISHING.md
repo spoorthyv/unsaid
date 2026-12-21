@@ -34,8 +34,8 @@
 2. **Small Business Program.** Apply at developer.apple.com/app-store/small-business-program
    so Apple takes 15% instead of 30%.
 3. **Create the product.** Your app → **Monetization → In-App Purchases → +** → **Consumable**,
-   product ID `com.spoorthyv.unsaid.category`, reference name "Custom category", price $0.99.
-   Add a display name ("Custom category"), a description ("100 cards for a category you describe"),
+   product ID `com.spoorthyv.unsaid.category`, reference name "Custom Category", price $0.99.
+   Add a display name ("Custom Category"), a description ("100 cards for a category you describe"),
    and the review screenshot (the New category panel).
 4. **Deploy the server** and put its URL in the app: see [server/README.md](server/README.md).
 5. **Test on TestFlight** with a Sandbox tester (Users and Access → Sandbox). Sandbox purchases are free.

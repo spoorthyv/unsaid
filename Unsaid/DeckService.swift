@@ -93,7 +93,7 @@ enum DeckService {
             let k = word.lowercased()
             if word.isEmpty || taboo.isEmpty || seen.contains(k) { continue }
             seen.insert(k)
-            cards.append(Card(word: word, taboo: Array(taboo)))
+            cards.append(Card(word: word.capitalizingFirst, taboo: taboo.map(\.capitalizingFirst)))
         }
         if cards.count < 10 {
             throw DeckError(message: "Only \(cards.count) words came back. Try a broader prompt — you won't be charged again.")

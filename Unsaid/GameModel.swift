@@ -440,7 +440,7 @@ final class GameModel {
         guard let g = game else { return "" }
         if let sd = g.sd {
             let r = sd.round ?? 1
-            return "Sudden death\(r > 1 ? " \(r)" : "") · Turn \(sd.i + 1) of \(sd.order.count)"
+            return "Sudden Death\(r > 1 ? " \(r)" : "") · Turn \(sd.i + 1) of \(sd.order.count)"
         }
         return "Round \(g.round) · Turn \(min(roundTurn + 1, roundLen)) of \(roundLen)"
     }
@@ -577,7 +577,7 @@ final class GameModel {
     }
 
     func askEndTurn() {
-        confirm = ConfirmPrompt(title: "End this turn now?", confirm: "End turn") { [self] in endTurn(deckEmpty: false) }
+        confirm = ConfirmPrompt(title: "End this turn now?", confirm: "End Turn") { [self] in endTurn(deckEmpty: false) }
     }
 
     private func endTurn(deckEmpty: Bool) {
@@ -664,7 +664,7 @@ final class GameModel {
     }
 
     func askEndGame() {
-        confirm = ConfirmPrompt(title: "End the game and see final scores?", confirm: "End game", destructive: true) { [self] in
+        confirm = ConfirmPrompt(title: "End the game and see final scores?", confirm: "End Game", destructive: true) { [self] in
             showResults(final: true)
         }
     }

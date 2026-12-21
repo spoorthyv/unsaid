@@ -2,7 +2,7 @@ import SwiftUI
 
 struct SetupView: View {
     @Environment(GameModel.self) private var model
-    /// What's typed in each "Add name" field: 0 and 1 are the team boxes, 2 is the solo box.
+    /// What's typed in each "Add Name" field: 0 and 1 are the team boxes, 2 is the solo box.
     @State private var drafts = ["", "", ""]
     @State private var nameField: Int?
     @State private var confirmReset = false
@@ -54,16 +54,16 @@ struct SetupView: View {
                 themePills
 
                 // 18 + the category row's own 2 = 20.
-                FieldLabel(text: "Turn length").padding(.top, 18).padding(.bottom, 10)
+                FieldLabel(text: "Turn Length").padding(.top, 18).padding(.bottom, 10)
                 timePicker
 
-                FieldLabel(text: "Skips per turn").padding(.top, 20).padding(.bottom, 10)
+                FieldLabel(text: "Skips per Turn").padding(.top, 20).padding(.bottom, 10)
                 skipPicker
 
                 if let e = model.setupError { ErrorBox(text: e).padding(.top, 18) }
 
                 // At the end of the page, not pinned to the screen.
-                Button("Start game") {
+                Button("Start Game") {
                     commitAllDrafts()
                     nameField = nil
                     model.start()
@@ -97,7 +97,7 @@ struct SetupView: View {
         }
         .animation(.snappy, value: model.resumeGame == nil)
         .animation(.snappy, value: nameField == nil)
-        .alert("Edit name", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+        .alert("Edit Name", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $renameText)
                 .autocorrectionDisabled()
             Button("Save") {
@@ -319,7 +319,7 @@ struct SetupView: View {
 
     // MARK: Players
 
-    /// Solo: everyone's chips and the "Add name" field in one box.
+    /// Solo: everyone's chips and the "Add Name" field in one box.
     private var soloBox: some View {
         FlowLayout(spacing: 8) {
             ForEach(model.setup.players, id: \.self) { p in
@@ -409,7 +409,7 @@ struct SetupView: View {
             Image(systemName: "plus").font(.system(size: 12, weight: .bold))
                 .foregroundStyle(light(tint))
             NameField(text: $drafts[i], focused: $nameField, index: i,
-                      placeholder: "Add name", placeholderColor: light(tint),
+                      placeholder: "Add Name", placeholderColor: light(tint),
                       accessibilityLabel: i < 2 ? "Add a player to \(teamName(i))" : "Add a player") {
                 commit(i)
             }
@@ -426,7 +426,7 @@ struct SetupView: View {
         .onTapGesture { nameField = i }
     }
 
-    /// The team color, lightened, for the "Add name" text.
+    /// The team color, lightened, for the "Add Name" text.
     private func light(_ c: Color) -> Color {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a)
@@ -599,7 +599,7 @@ struct TeamSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 // Same type and spacing as the category panel.
                 HStack(alignment: .center) {
-                    Text("Edit team").font(AppFont.serif(24))
+                    Text("Edit Team").font(AppFont.serif(24))
                     Spacer(minLength: 10)
                     Button { close() } label: {
                         Image(systemName: "xmark").font(.system(size: 13, weight: .bold))

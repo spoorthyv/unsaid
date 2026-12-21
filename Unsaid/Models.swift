@@ -89,7 +89,7 @@ enum Outcome: String, Codable {
         switch self { case .correct: .taboo; case .taboo: .skip; case .skip: .correct }
     }
     var label: String {
-        switch self { case .correct: "+1 Got it"; case .taboo: "−1 Taboo"; case .skip: "Skipped" }
+        switch self { case .correct: "+1 Got It"; case .taboo: "−1 Taboo"; case .skip: "Skipped" }
     }
     var points: Int {
         switch self { case .correct: 1; case .taboo: -1; case .skip: 0 }
@@ -106,6 +106,12 @@ extension String {
     var normalizedTheme: String {
         trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+    /// "ice cream" → "Ice cream". Leaves a first word with its own capitals alone, like "iPhone".
+    var capitalizingFirst: String {
+        let first = prefix { !$0.isWhitespace }
+        guard first == first.lowercased() else { return self }
+        return prefix(1).uppercased() + dropFirst()
     }
     var collapsedWhitespace: String {
         trimmingCharacters(in: .whitespacesAndNewlines)

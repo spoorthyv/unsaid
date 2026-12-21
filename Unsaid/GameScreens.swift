@@ -59,7 +59,7 @@ struct ReadyView: View {
             HStack {
                 Text(model.progressText).font(AppFont.inter(15)).foregroundStyle(Palette.sub)
                 Spacer()
-                LinkButton(title: "End game") { model.cancelCountdown(); model.askEndGame() }
+                LinkButton(title: "End Game") { model.cancelCountdown(); model.askEndGame() }
             }
             .padding(.horizontal, 20).padding(.top, 12)
             MiniScores().padding(.top, 12)
@@ -125,7 +125,7 @@ struct ReadyView: View {
                 if model.countdown != nil {
                     Button("Cancel") { model.cancelCountdown() }.appButton(.ghost)
                 } else {
-                    Button("Start turn") { model.beginCountdown() }.appButton()
+                    Button("Start Turn") { model.beginCountdown() }.appButton()
                         .disabled(model.needsPick)
                 }
             }
@@ -321,7 +321,7 @@ struct TurnView: View {
                         .allowsHitTesting(false)
                 }
             HStack {
-                stamp("Got it +1", color: Palette.good, angle: -10)
+                stamp("Got It +1", color: Palette.good, angle: -10)
                     .opacity(dragX > 0 ? min(1, dragX / 90) : 0)
                 Spacer()
                 stamp("Taboo −1", color: Palette.bad, angle: 10)
@@ -382,7 +382,7 @@ struct TurnView: View {
                 .opacity(model.skipsLeft == 0 ? 0.35 : 1)
                 .disabled(model.skipsLeft == 0)
                 .animation(.easeOut(duration: 0.15), value: model.skipsLeft)
-            PressButton(title: "Got it", detail: "+1", kind: .green) { model.mark(.correct) }
+            PressButton(title: "Got It", detail: "+1", kind: .green) { model.mark(.correct) }
         }
     }
 
@@ -392,7 +392,7 @@ struct TurnView: View {
                 .opacity(model.results.isEmpty ? 0 : 1)
                 .disabled(model.results.isEmpty)
             Spacer()
-            Button("End turn") { model.askEndTurn() }
+            Button("End Turn") { model.askEndTurn() }
         }
         .font(AppFont.inter(15, medium: true))
         .foregroundStyle(Palette.muted)
@@ -550,7 +550,7 @@ struct SummaryView: View {
             .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 20)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Dock { Button("Save score") { model.confirmScore() }.appButton() }
+            Dock { Button("Save Score") { model.confirmScore() }.appButton() }
         }
     }
 
@@ -683,9 +683,9 @@ struct GameOverView: View {
                     .font(AppFont.serif(40)).multilineTextAlignment(.center)
                 Text(tie && canGo
                      ? "\(joinNames(leaders.names)) are tied at \(leaders.score)."
-                     : "“\(g?.theme ?? "")” · \(rounds == 1 ? "1 round" : "\(rounds) rounds")"
-                        + (g?.sdPlayed == true ? " + sudden death" : "")
-                        + (g?.deck.isEmpty == true ? " · out of words" : ""))
+                     : "“\(g?.theme ?? "")” · \(rounds == 1 ? "1 Round" : "\(rounds) Rounds")"
+                        + (g?.sdPlayed == true ? " + Sudden Death" : "")
+                        + (g?.deck.isEmpty == true ? " · Out of Words" : ""))
                     .font(AppFont.inter(15)).foregroundStyle(Palette.sub).multilineTextAlignment(.center)
                     .padding(.top, 6)
                 Group {
@@ -709,13 +709,13 @@ struct GameOverView: View {
                          ? "Sudden death: each team takes one more turn. Most points wins."
                          : "Sudden death: \(joinNames(leaders.names)) each take one more turn. Most points wins.")
                         .font(AppFont.inter(13)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                    Button("Sudden death") { model.suddenDeath() }.appButton()
+                    Button("Sudden Death") { model.suddenDeath() }.appButton()
                 }
                 if canGo {
-                    Button("Play another round") { model.playAnotherRound() }.appButton(tie ? .light : .primary)
-                    Button("Finish game") { model.finishGame() }.appButton(.light)
+                    Button("Play Another Round") { model.playAnotherRound() }.appButton(tie ? .light : .primary)
+                    Button("Finish Game") { model.finishGame() }.appButton(.light)
                 } else {
-                    Button("Finish game") { model.finishGame() }.appButton()
+                    Button("Finish Game") { model.finishGame() }.appButton()
                 }
             }
         }

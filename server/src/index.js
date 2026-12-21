@@ -59,6 +59,7 @@ The request may be a single word or theme ("90s movies"), or a longer descriptio
 - "title": a short name for this category, 1 to 3 words, like "90s Movies" or "Pixar for Kids".
 - For each card, "word": the word or short name (1–3 words) the clue-giver has to get their team to say. It must fit the request and be something this group could reasonably guess.
 - For each card, "taboo": exactly ${TABOO_COUNT} forbidden words — the most obvious words someone would use to describe it. Single words where possible. Never repeat the card's word or a part of it.
+- Capitalize the first letter of every "word" and "taboo" entry, like "Ice cream", and keep the usual capitals in names, like "Toy Story", "NASA" or "iPhone".
 
 Make all ${CARD_COUNT} words different from each other. Mix easy, medium and hard words, leaning towards fun and recognizable. If the request is narrow, include closely related people, places, things and phrases so you still reach ${CARD_COUNT}.`;
 }
