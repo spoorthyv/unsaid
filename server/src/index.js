@@ -56,7 +56,7 @@ ${request}
 
 The request may be a single word or theme ("90s movies"), or a longer description with details about the group, inside jokes or what to include. Follow it as closely as you can while keeping every card playable.
 
-- "title": a short name for this category, 1 to 3 words, like "90s Movies" or "Tahoe Trip".
+- "title": a short name for this category, 1 to 3 words, like "90s Movies" or "Pixar for Kids".
 - For each card, "word": the word or short name (1–3 words) the clue-giver has to get their team to say. It must fit the request and be something this group could reasonably guess.
 - For each card, "taboo": exactly ${TABOO_COUNT} forbidden words — the most obvious words someone would use to describe it. Single words where possible. Never repeat the card's word or a part of it.
 

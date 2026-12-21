@@ -67,7 +67,7 @@ subtitle (Apple counts those automatically), plurals, and "app".
 > • 30, 60, 90 or 120 second turns, with countdown beeps
 > • Fix mistakes after each turn, play extra rounds, and settle ties with sudden death
 > • 100 built-in cards to start, no account needed
-> • Make a deck on anything you can describe (your favorite show, your office, your friends' inside jokes) for $0.99
+> • Make a deck on anything you can describe (your favorite show, a sport, Pixar movies easy enough for kids) for $0.99
 >
 > Your players, scores and decks stay on your phone.
 

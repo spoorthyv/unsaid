@@ -344,7 +344,7 @@ struct CategorySheet: View {
                 }
                 .padding(.bottom, 14)
 
-                TextField("90s movies, or “inside jokes from our Tahoe trip…”", text: $model.categoryPrompt, axis: .vertical)
+                TextField("90s movies, or “Pixar characters, easy enough for kids”", text: $model.categoryPrompt, axis: .vertical)
                     .focused($focused)
                     .lineLimit(2...5)
                     .font(AppFont.inter(16))
@@ -371,9 +371,10 @@ struct CategorySheet: View {
                 .disabled(prompt.isEmpty || model.categoryBusy)
                 .padding(.top, 12)
 
-                Text(paid ? "You paid for a category that didn't finish. This one's free."
+                Text(paid ? "Your last one didn't finish, so this one's free."
                           : "One-time purchase per category, through your Apple account.")
                     .font(AppFont.inter(12)).foregroundStyle(Palette.muted)
+                    .lineLimit(1).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 8)
             }
