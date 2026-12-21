@@ -3,7 +3,7 @@
 A party word game for iPhone, built in SwiftUI. One player gets their team to say the word on the card
 without using any of the five forbidden words before the timer runs out.
 
-- Teams or solo play, 30–120 second turns
+- Teams or individual play, 30–120 second turns
 - Swipe right for "Got it", left for a slip-up, or use the buttons
 - Undo, pause, fix results after each turn, extra rounds and sudden death
 - 100 built-in cards; new categories from any word or prompt, written by Claude, for $0.99 each (in-app purchase)

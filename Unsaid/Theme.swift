@@ -26,6 +26,8 @@ enum Palette {
     static let bad = Color(hex: 0xff7a6b)
     static let lowTime = Color(hex: 0x962620)
     static let teamColors = [Color(hex: 0xff8ef6), Color(hex: 0x6fd3ff)]
+    /// Individuals play: a gold as light and soft as the two team colors.
+    static let gold = Color(hex: 0xffd166)
     static let onTeam = Color(hex: 0x120d22)
 }
 
@@ -178,7 +180,7 @@ struct Dock<Content: View>: View {
 struct FieldLabel: View {
     var text: String
     var body: some View {
-        // Same face as the Teams / Solo picker.
+        // Same face as the Teams / Individuals picker.
         Text(text).font(AppFont.inter(16, medium: true)).foregroundStyle(.white)
     }
 }

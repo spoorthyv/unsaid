@@ -168,6 +168,12 @@ final class GameModel {
 
     func moveToOtherTeam(_ name: String) { setup.team[name] = 1 - teamOf(name) }
 
+    /// Clears every name from both teams.
+    func resetPlayers() {
+        setup.players = []
+        setup.team = [:]
+    }
+
     func shuffleTeams() {
         for (i, p) in setup.players.shuffled().enumerated() { setup.team[p] = i % 2 }
     }
@@ -363,7 +369,7 @@ final class GameModel {
     var currentPlayer: Player? { game?.players[currentPlayerIndex] }
 
     var currentColor: Color {
-        currentTeam.map { Palette.teamColors[$0.colorIndex] } ?? .white
+        currentTeam.map { Palette.teamColors[$0.colorIndex] } ?? Palette.gold
     }
 
     var progressText: String {

@@ -596,7 +596,7 @@ struct RankedList: View {
         HStack(spacing: 12) {
             Text("\(r.rank)").font(AppFont.inter(17, medium: true)).foregroundStyle(Palette.muted).frame(width: 22, alignment: .leading)
             (Text(r.name) + (r.isNext ? Text(" · up next").font(AppFont.inter(13)) : Text("")))
-                .font(AppFont.inter(17, medium: true)).lineLimit(1)
+                .font(AppFont.inter(17, medium: true)).foregroundStyle(Palette.gold).lineLimit(1)
             Spacer()
             Text("\(r.score)").font(AppFont.inter(17, medium: true)).monospacedDigit()
         }
@@ -604,10 +604,10 @@ struct RankedList: View {
         .background {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(r.isFirst
-                      ? AnyShapeStyle(LinearGradient(colors: [Color.white.opacity(0.09), Palette.surface], startPoint: .leading, endPoint: .trailing))
+                      ? AnyShapeStyle(LinearGradient(colors: [Palette.gold.opacity(0.12), Palette.surface], startPoint: .leading, endPoint: .trailing))
                       : AnyShapeStyle(Palette.surface))
         }
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(r.isNext ? .white : Palette.border))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(r.isNext ? Palette.gold : Palette.border, lineWidth: r.isNext ? 1.5 : 1))
     }
 
     private func teamRow(_ r: RankRow, _ color: Color) -> some View {

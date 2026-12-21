@@ -5,6 +5,7 @@ struct SetupView: View {
     /// What's typed in each "Add name" field: 0 and 1 are the team boxes, 2 is the solo box.
     @State private var drafts = ["", "", ""]
     @State private var nameField: Int?
+    @State private var confirmReset = false
 
     private var teams: Bool { model.setup.mode == .teams }
 
@@ -12,28 +13,40 @@ struct SetupView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
-                modePicker.padding(.top, 22)
+                modePicker.padding(.top, 16)
 
-                // The Teams/Solo picker above says what this is, so no header.
+                // The Teams/Individuals picker above says what this is, so no header.
                 Group { if teams { teamsGrid } else { soloBox } }
                     // One smooth spring for names coming and going, instead of per-call animations.
                     .animation(.spring(duration: 0.35, bounce: 0.12), value: model.setup.players)
                     .animation(.spring(duration: 0.35, bounce: 0.12), value: model.setup.team)
                     .padding(.top, 16)
                 if teams && model.setup.players.count > 1 {
-                    LinkButton(title: "Shuffle teams", systemImage: "shuffle") { model.shuffleTeams() }
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 14)
+                    HStack {
+                        LinkButton(title: "Reset", systemImage: "arrow.counterclockwise") { confirmReset = true }
+                        Spacer()
+                        LinkButton(title: "Shuffle teams", systemImage: "shuffle") { model.shuffleTeams() }
+                    }
+                    // 10 + the buttons' own 6 = 16 under the team boxes.
+                    .padding(.top, 10)
+                    .confirmationDialog("Remove all players?", isPresented: $confirmReset, titleVisibility: .visible) {
+                        Button("Remove all", role: .destructive) {
+                            nameField = nil
+                            drafts = ["", "", ""]
+                            withAnimation(.spring(duration: 0.35, bounce: 0.12)) { model.resetPlayers() }
+                        }
+                    }
                 }
 
-                // Tighter under Shuffle teams, which already adds space of its own.
-                fieldHead("Category", top: teams && model.setup.players.count > 1 ? 12 : 22) { EmptyView() }
+                // Every section is 20 apart. Under Reset / Shuffle teams that's 14 + their own 6.
+                fieldHead("Category", top: teams && model.setup.players.count > 1 ? 14 : 20) { EmptyView() }
                 themePills
 
-                FieldLabel(text: "Turn length").padding(.top, 22).padding(.bottom, 10)
+                // 18 + the category row's own 2 = 20.
+                FieldLabel(text: "Turn length").padding(.top, 18).padding(.bottom, 10)
                 timePicker
 
-                FieldLabel(text: "Skips per turn").padding(.top, 22).padding(.bottom, 10)
+                FieldLabel(text: "Skips per turn").padding(.top, 20).padding(.bottom, 10)
                 skipPicker
 
                 if let e = model.setupError { ErrorBox(text: e).padding(.top, 18) }
@@ -55,7 +68,8 @@ struct SetupView: View {
             .contentShape(Rectangle())
             .onTapGesture { if nameField != nil { nameField = nil } }
         }
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
+        .modifier(DismissNameFieldOnDrag(field: $nameField))
         // A saved game floats at the bottom of the screen in a glass panel (hidden while typing names).
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if nameField == nil, let g = model.resumeGame {
@@ -77,8 +91,8 @@ struct SetupView: View {
     private func resumeRow(_ g: Game) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Game in progress").font(AppFont.serif(22))
-                Text("“\(g.theme)” · round \(g.round)").font(AppFont.inter(14)).foregroundStyle(Palette.sub)
+                Text("Game In Progress").font(AppFont.serif(22))
+                Text("“\(g.theme)” · Round \(g.round)").font(AppFont.inter(14)).foregroundStyle(Palette.sub)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -94,7 +108,7 @@ struct SetupView: View {
     private var modePicker: some View {
         HStack(spacing: 6) {
             modeButton(.teams, "Teams", "person.2")
-            modeButton(.solo, "Solo", "person")
+            modeButton(.solo, "Individuals", "person")
         }
         .padding(6)
         .background(.black, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -123,7 +137,8 @@ struct SetupView: View {
             Spacer()
             trailing()
         }
-        .padding(.top, top).padding(.bottom, 10)
+        // 8 + the category row's own 2 = the 10 under every other label.
+        .padding(.top, top).padding(.bottom, 8)
     }
 
     // MARK: Themes
@@ -238,12 +253,12 @@ struct SetupView: View {
                 .overlay(Capsule().strokeBorder(Palette.border))
                 .transition(pillTransition)
             }
-            addField(2, tint: .white)
+            addField(2, tint: Palette.gold)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(.black, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.controlBorder))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.gold, lineWidth: 1.5))
     }
 
     private var teamsGrid: some View {
@@ -268,12 +283,13 @@ struct SetupView: View {
                         .contentShape(Rectangle())
                         .onTapGesture { model.moveToOtherTeam(p) }
                         .accessibilityHint("Moves \(p) to the other team")
-                    removeButton(p, color: Palette.onTeam.opacity(0.6))
+                    removeButton(p, color: Palette.muted)
                 }
                 .font(AppFont.inter(15, medium: true))
-                .foregroundStyle(Palette.onTeam)
                 .padding(.leading, 12).padding(.trailing, 5).padding(.vertical, 7)
-                .background(color, in: Capsule())
+                // Same gray pill as Individuals; the box's border carries the team color.
+                .background(Palette.surface2, in: Capsule())
+                .overlay(Capsule().strokeBorder(Palette.border))
                 .transition(pillTransition)
             }
             addField(t, tint: color)
@@ -461,5 +477,28 @@ struct CategorySheet: View {
     private func close() {
         focused = false
         model.showCategorySheet = false
+    }
+}
+
+/// Closes the name keyboard the moment the page is dragged.
+private struct DismissNameFieldOnDrag: ViewModifier {
+    @Binding var field: Int?
+    func body(content: Content) -> some View {
+        // A pull down at the very top only bounces the page, which doesn't count as a scroll,
+        // so also watch the finger itself.
+        let pulled = content.simultaneousGesture(
+            DragGesture(minimumDistance: 12).onChanged { v in
+                if v.translation.height > 12, abs(v.translation.width) < v.translation.height, field != nil {
+                    field = nil
+                }
+            }
+        )
+        if #available(iOS 18, *) {
+            pulled.onScrollPhaseChange { _, phase in
+                if phase == .interacting, field != nil { field = nil }
+            }
+        } else {
+            pulled
+        }
     }
 }
