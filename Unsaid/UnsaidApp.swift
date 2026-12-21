@@ -33,19 +33,25 @@ struct RootView: View {
                 case .ready: ReadyView()
                 case .turn: TurnView()
                 case .summary: SummaryView()
-                case .board: BoardView()
                 case .over: GameOverView()
                 }
             }
             .frame(maxWidth: 520)
             .transition(.opacity)
+
+            // The + button's panel floats just above the keyboard.
+            if model.showCategorySheet {
+                CategorySheet()
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(1)
+            }
         }
+        .animation(.snappy, value: model.showCategorySheet)
         .animation(.easeOut(duration: 0.15), value: model.screen)
         .font(AppFont.inter(16))
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
         .tint(.white)
-        .sheet(isPresented: $model.showKeySheet) { KeySheet() }
         .alert(model.confirm?.title ?? "",
                isPresented: Binding(get: { model.confirm != nil }, set: { if !$0 { model.confirm = nil } }),
                presenting: model.confirm) { c in

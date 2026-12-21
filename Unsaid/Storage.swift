@@ -1,5 +1,4 @@
 import Foundation
-import Security
 
 /// Setup and the in-progress game live in UserDefaults; saved word sets in a JSON file.
 enum Store {
@@ -52,33 +51,4 @@ enum Store {
               let cards = try? JSONDecoder().decode([Card].self, from: data) else { return [] }
         return cards
     }()
-}
-
-/// The Anthropic API key is kept in the Keychain, on this device only.
-enum KeyStore {
-    private static let service = "com.spoorthyv.unsaid.anthropic"
-    private static let account = "api-key"
-
-    static func get() -> String? {
-        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                kSecAttrService as String: service,
-                                kSecAttrAccount as String: account,
-                                kSecReturnData as String: true]
-        var out: AnyObject?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess,
-              let data = out as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    static func set(_ value: String?) {
-        let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                   kSecAttrService as String: service,
-                                   kSecAttrAccount as String: account]
-        SecItemDelete(base as CFDictionary)
-        guard let value, !value.isEmpty else { return }
-        var add = base
-        add[kSecValueData as String] = Data(value.utf8)
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        SecItemAdd(add as CFDictionary, nil)
-    }
 }

@@ -18,12 +18,27 @@
   The in-game button still says "Taboo −1". That's a common word, but you can rename it if you
   want no overlap at all.
 - **Privacy policy URL.** Required for every app. A short page on your site is enough, for example:
-  > Unsaid stores players, scores and word lists only on your device. If you add an Anthropic
-  > API key, it is kept in your device's Keychain, and the category name you type is sent to
-  > Anthropic (api.anthropic.com) to write cards. Nothing else is collected or shared.
-- **App Privacy answers** (in App Store Connect): the developer collects no data. Say so, and
-  mention in review notes that the optional Claude feature sends the theme text to Anthropic
-  using the user's own key.
+  > Unsaid stores players, scores and word lists only on your device. When you buy a new category,
+  > the text you type and your App Store purchase record are sent to our server, which checks the
+  > purchase with Apple and asks Anthropic's Claude to write the cards. We keep the cards so we can
+  > send them again if the download fails. We don't collect your name, contact details or anything
+  > that identifies you, and nothing is used for tracking or advertising.
+- **App Privacy answers** (in App Store Connect): **User Content → Other User Content** (the
+  category text), used for **App Functionality**, **not linked** to the user, **not used for tracking**.
+  Also **Purchases → Purchase History**, same answers. Everything else: not collected.
+
+## The paid "New category" ($0.99)
+
+1. **Paid Apps agreement.** App Store Connect → **Business** → accept the Paid Apps agreement and
+   add banking and tax info. In-app purchases don't work, even in TestFlight, until this is done.
+2. **Small Business Program.** Apply at developer.apple.com/app-store/small-business-program
+   so Apple takes 15% instead of 30%.
+3. **Create the product.** Your app → **Monetization → In-App Purchases → +** → **Consumable**,
+   product ID `com.spoorthyv.unsaid.category`, reference name "Custom category", price $0.99.
+   Add a display name ("Custom category"), a description ("100 cards for a category you describe"),
+   and the review screenshot (the New category panel).
+4. **Deploy the server** and put its URL in the app: see [server/README.md](server/README.md).
+5. **Test on TestFlight** with a Sandbox tester (Users and Access → Sandbox). Sandbox purchases are free.
 
 ## Store listing (ready to paste)
 
@@ -52,9 +67,9 @@ subtitle (Apple counts those automatically), plurals, and "app".
 > • 30, 60, 90 or 120 second turns, with countdown beeps
 > • Fix mistakes after each turn, play extra rounds, and settle ties with sudden death
 > • 100 built-in cards to start, no account needed
-> • Make a deck on any theme (your favorite show, your office, your city) with Claude, using your own Anthropic API key
+> • Make a deck on anything you can describe (your favorite show, your office, your friends' inside jokes) for $0.99
 >
-> Everything stays on your phone.
+> Your players, scores and decks stay on your phone.
 
 ## 3. Create the app in App Store Connect
 
@@ -80,6 +95,9 @@ for each public release.
    - **Screenshots:** iPhone 6.9" (1320×2868). Take them in the iPhone 17 Pro Max / 18 Pro Max
      simulator with ⌘S.
    - Description, keywords, support URL, privacy policy URL, age rating questionnaire (no objectionable content).
-   - **Review notes:** "The built-in General category plays without any account. New categories are
-     optional and use the player's own Anthropic API key, which is stored in the Keychain."
+   - **Review notes:** "The built-in General category plays without any account. The + button sells
+     an optional $0.99 consumable that generates a new 100-card category from the player's prompt
+     using Anthropic's Claude. Each purchase makes one category."
+   - Attach the in-app purchase to this version (under **In-App Purchases and Subscriptions**) so
+     it's reviewed with the build.
 3. **Add for Review → Submit.** Reviews usually take a day or two.

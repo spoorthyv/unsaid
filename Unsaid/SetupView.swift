@@ -4,7 +4,6 @@ struct SetupView: View {
     @Environment(GameModel.self) private var model
     @State private var newName = ""
     @FocusState private var nameFocused: Bool
-    @FocusState private var draftFocused: Bool
 
     private var teams: Bool { model.setup.mode == .teams }
 
@@ -12,14 +11,9 @@ struct SetupView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
-                if let g = model.resumeGame { resumeCard(g).padding(.top, 18) }
                 modePicker.padding(.top, 22)
 
-                fieldHead("Category") {
-                    if model.canRegenerate {
-                        LinkButton(title: "Regenerate", systemImage: "arrow.clockwise") { model.regenerate() }
-                    }
-                }
+                fieldHead("Category") { EmptyView() }
                 themePills
 
                 FieldLabel(text: "Turn length").padding(.top, 22).padding(.bottom, 10)
@@ -40,51 +34,41 @@ struct SetupView: View {
                 addTray.padding(.top, 12)
 
                 if let e = model.setupError { ErrorBox(text: e).padding(.top, 18) }
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 32)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            Dock {
+
+                // At the end of the page, not pinned to the screen.
                 Button("Start game") {
                     if !newName.trimmingCharacters(in: .whitespaces).isEmpty { model.addPlayers(newName); newName = "" }
-                    nameFocused = false; draftFocused = false
+                    nameFocused = false
                     model.start()
                 }
                 .appButton()
                 .disabled(!model.startReady && newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                .padding(.top, 32)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 20)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        // A saved game floats at the bottom of the screen in a glass panel.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let g = model.resumeGame {
+                Dock(bordered: true) { resumeRow(g) }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .animation(.snappy, value: model.resumeGame == nil)
     }
 
     // MARK: Header
 
     private var header: some View {
-        ZStack {
-            Text("Unsaid").font(AppFont.serifItalic(40)).padding(.top, 8)
-            HStack {
-                Spacer()
-                Button { model.openKeySheet() } label: {
-                    Image(systemName: "key.horizontal")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(model.hasKey ? Palette.dim : Palette.bad)
-                        .frame(width: 44, height: 44)
-                        .overlay(alignment: .topTrailing) {
-                            if !model.hasKey {
-                                Circle().fill(Palette.bad).frame(width: 10, height: 10)
-                                    .overlay(Circle().stroke(Palette.bg, lineWidth: 2)).offset(x: -3, y: 6)
-                            }
-                        }
-                }
-                .accessibilityLabel("Claude API key")
-            }
-        }
+        Text("Unsaid").font(AppFont.serifItalic(40)).padding(.top, 8)
+            .frame(maxWidth: .infinity)
     }
 
-    private func resumeCard(_ g: Game) -> some View {
-        HStack(spacing: 12) {
+    private func resumeRow(_ g: Game) -> some View {
+        HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Game in progress").font(AppFont.serif(22))
                 Text("“\(g.theme)” · round \(g.round)").font(AppFont.inter(14)).foregroundStyle(Palette.sub)
@@ -94,9 +78,8 @@ struct SetupView: View {
             Button("End") { model.endSaved() }.appButton(.light, small: true)
             Button("Resume") { model.resume() }.appButton(small: true)
         }
-        .padding(.vertical, 14).padding(.leading, 18).padding(.trailing, 14)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white, lineWidth: 1.5))
+        .padding(.leading, 8)
+        .padding(.vertical, 8)
     }
 
     // MARK: Mode
@@ -138,47 +121,37 @@ struct SetupView: View {
     // MARK: Themes
 
     private var themePills: some View {
+        ScrollViewReader { proxy in
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                Button {
-                    model.addDraft()
-                    draftFocused = true
-                } label: {
+                // General, then the categories you've made (oldest to newest), then + at the end.
+                ForEach(model.sortedLibrary) { set in
+                    themePill(set).id(set.id)
+                }
+
+                Button { model.openCategorySheet() } label: {
                     Image(systemName: "plus").font(.system(size: 17, weight: .bold))
                         .frame(width: 41, height: 41)
                         .background(Palette.surface2, in: Capsule())
                         .overlay(Capsule().strokeBorder(Palette.border))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("New theme")
-
-                if model.draft != nil {
-                    let on = model.selection == .draft
-                    TextField("New theme", text: Binding(get: { model.draft ?? "" }, set: { model.setDraft($0) }))
-                        .focused($draftFocused)
-                        .submitLabel(.done)
-                        .onSubmit { draftFocused = false }
-                        .font(AppFont.inter(16, medium: true))
-                        .foregroundStyle(on ? Palette.onAccent : .white)
-                        .fixedSize()
-                        .frame(minWidth: 100)
-                        .padding(.horizontal, 16).frame(height: 41)
-                        .background(on ? Color.white : Palette.surface2, in: Capsule())
-                        .onChange(of: draftFocused) { _, f in if f { model.setDraft(model.draft ?? "") } }
-                }
-
-                ForEach(model.sortedLibrary) { set in
-                    themePill(set)
-                }
+                .accessibilityLabel("New category")
+                .id("plus")
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 2)
         }
         .padding(.horizontal, -20)
+        // When a new category arrives, scroll so it (and + after it) are in view.
+        .onChange(of: model.library.count) { old, new in
+            if new > old { withAnimation(.snappy) { proxy.scrollTo("plus", anchor: .trailing) } }
+        }
+        }
     }
 
     private func themePill(_ set: ThemeSet) -> some View {
-        let on = model.isSelected(set) && model.selection != .draft
+        let on = model.isSelected(set)
         let deletable = on && set.theme.normalizedTheme != "general"
         return HStack(spacing: 6) {
             Text(set.theme).lineLimit(1)
@@ -199,10 +172,7 @@ struct SetupView: View {
         .background(on ? Color.white : Palette.surface2, in: Capsule())
         .overlay(Capsule().strokeBorder(on ? .clear : Palette.border))
         .contentShape(Capsule())
-        .onTapGesture {
-            draftFocused = false
-            model.select(set)
-        }
+        .onTapGesture { model.select(set) }
         .accessibilityAddTraits(.isButton)
     }
 
@@ -338,39 +308,88 @@ struct ErrorBox: View {
     }
 }
 
-struct KeySheet: View {
+/// The + button's panel: a floating glass card just above the keyboard. Describe a category, pay,
+/// and Claude writes 100 cards for it.
+struct CategorySheet: View {
     @Environment(GameModel.self) private var model
-    @State private var key = ""
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Claude API key").font(AppFont.serif(32))
-            Text("New categories are written by Claude, so they need an Anthropic API key (from platform.claude.com). The built-in General category works without one. The key is kept in this phone's Keychain and sent only to api.anthropic.com.")
-                .font(AppFont.inter(14)).foregroundStyle(Palette.sub).lineSpacing(4)
-                .padding(.top, 6).padding(.bottom, 16)
-            SecureField("sk-ant-...", text: $key)
-                .focused($focused)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.done)
-                .onSubmit { model.saveKey(key) }
-                .padding(.horizontal, 16).padding(.vertical, 13)
-                .background(.black, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.controlBorder))
-                .padding(.bottom, 12)
-            Button("Save") { model.saveKey(key) }.appButton()
-            Button("Cancel") { model.cancelKeySheet() }.appButton(.ghost)
-            Spacer(minLength: 0)
+        @Bindable var model = model
+        let prompt = model.categoryPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let paid = model.purchases.unused != nil
+        ZStack(alignment: .bottom) {
+            // Tap outside to close.
+            Color.black.opacity(0.45)
+                .ignoresSafeArea()
+                .onTapGesture { close() }
+
+            VStack(alignment: .leading, spacing: 0) {
+                // Same type and spacing as the Game in progress panel.
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Make your own category!").font(AppFont.serif(24))
+                        Text("A word, or describe exactly what you want. You'll get \(DeckService.cardCount) cards.")
+                            .font(AppFont.inter(14)).foregroundStyle(Palette.sub)
+                    }
+                    Spacer(minLength: 10)
+                    Button { close() } label: {
+                        Image(systemName: "xmark").font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Palette.dim)
+                            .frame(width: 30, height: 30)
+                            .background(Color.white.opacity(0.1), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close")
+                }
+                .padding(.bottom, 14)
+
+                TextField("90s movies, or “inside jokes from our Tahoe trip…”", text: $model.categoryPrompt, axis: .vertical)
+                    .focused($focused)
+                    .lineLimit(2...5)
+                    .font(AppFont.inter(16))
+                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.controlBorder))
+                    .onChange(of: model.categoryPrompt) { _, v in
+                        if v.count > DeckService.maxPrompt { model.categoryPrompt = String(v.prefix(DeckService.maxPrompt)) }
+                    }
+
+                if let e = model.categoryError { ErrorBox(text: e).padding(.top, 10) }
+
+                Button {
+                    focused = false
+                    model.createCategory()
+                } label: {
+                    if model.categoryBusy {
+                        ProgressView().tint(Palette.onAccent)
+                    } else {
+                        Text(paid ? "Generate (already paid)" : "Generate for \(model.purchases.priceText)")
+                    }
+                }
+                .appButton()
+                .disabled(prompt.isEmpty || model.categoryBusy)
+                .padding(.top, 12)
+
+                Text(paid ? "You paid for a category that didn't finish. This one's free."
+                          : "One-time purchase per category, through your Apple account.")
+                    .font(AppFont.inter(12)).foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
+            }
+            // Game in progress: 12 for the panel + 8 inside = 20 around the text.
+            .padding(20)
+            .glassPanel()
+            .padding(.horizontal, 8)
+            .padding(.bottom, 8)
+            .frame(maxWidth: 520)
         }
-        .padding(.horizontal, 20).padding(.top, 24)
         .foregroundStyle(.white)
-        .presentationDetents([.medium, .large])
-        .presentationBackground(Palette.surface)
-        .presentationCornerRadius(22)
-        .onAppear {
-            key = KeyStore.get() ?? ""
-            focused = true
-        }
+        .onAppear { focused = true }
+    }
+
+    private func close() {
+        focused = false
+        model.showCategorySheet = false
     }
 }

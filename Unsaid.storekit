@@ -1,0 +1,29 @@
+{
+  "identifier" : "6F0C2E7A-5B1D-4C3A-9E8F-1A2B3C4D5E6F",
+  "nonRenewingSubscriptions" : [ ],
+  "products" : [
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6740000001",
+      "localizations" : [
+        {
+          "description" : "100 cards for a category you describe.",
+          "displayName" : "Custom category",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.spoorthyv.unsaid.category",
+      "referenceName" : "Custom category",
+      "type" : "Consumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false
+  },
+  "subscriptionGroups" : [ ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

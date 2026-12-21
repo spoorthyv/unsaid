@@ -116,10 +116,49 @@ struct LinkButton: View {
 
 // MARK: - Layout pieces
 
-/// Frosted dock pinned to the bottom of a screen; content scrolls under it.
+/// Dock pinned to the bottom of a screen; content scrolls under it.
+/// iOS 26 and later: a floating Liquid Glass panel. Earlier: a frosted bar.
+extension View {
+    /// A floating dark Liquid Glass panel with a thin light border (frosted material before iOS 26).
+    @ViewBuilder func glassPanel(cornerRadius: CGFloat = 26) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.tint(.black.opacity(0.55)), in: shape)
+                .overlay(shape.strokeBorder(Color.white.opacity(0.28), lineWidth: 1))
+        } else {
+            self.background(.ultraThinMaterial, in: shape)
+                .overlay(shape.strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+        }
+    }
+}
+
 struct Dock<Content: View>: View {
+    /// Draws a thin light outline around the glass panel.
+    var bordered = false
     @ViewBuilder var content: Content
     var body: some View {
+        if #available(iOS 26.0, *) {
+            // Inner radius 14 (the buttons) + 12 padding = 26, so the corners stay concentric.
+            VStack(spacing: 8) { content }
+                .padding(12)
+                // A dark tint is the native way to deepen glass; it still refracts what's behind it.
+                .glassEffect(.regular.tint(.black.opacity(0.55)), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .overlay {
+                    if bordered {
+                        RoundedRectangle(cornerRadius: 26, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.28), lineWidth: 1)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 4)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
+        } else {
+            frosted
+        }
+    }
+
+    private var frosted: some View {
         VStack(spacing: 8) { content }
             .padding(.horizontal, 20)
             .padding(.top, 12)
@@ -137,7 +176,8 @@ struct Dock<Content: View>: View {
 struct FieldLabel: View {
     var text: String
     var body: some View {
-        Text(text).font(AppFont.serif(22)).foregroundStyle(.white)
+        // Same face as the Teams / Solo picker.
+        Text(text).font(AppFont.inter(16, medium: true)).foregroundStyle(.white)
     }
 }
 
