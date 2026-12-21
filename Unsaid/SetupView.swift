@@ -40,14 +40,8 @@ struct SetupView: View {
                 addTray.padding(.top, 12)
 
                 if let e = model.setupError { ErrorBox(text: e).padding(.top, 18) }
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 32)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            Dock {
+
+                // At the end of the page, not pinned to the screen.
                 Button("Start game") {
                     if !newName.trimmingCharacters(in: .whitespaces).isEmpty { model.addPlayers(newName); newName = "" }
                     nameFocused = false; draftFocused = false
@@ -55,8 +49,13 @@ struct SetupView: View {
                 }
                 .appButton()
                 .disabled(!model.startReady && newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                .padding(.top, 32)
             }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 20)
         }
+        .scrollDismissesKeyboard(.interactively)
     }
 
     // MARK: Header
@@ -140,6 +139,11 @@ struct SetupView: View {
     private var themePills: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                // General first, then +, then the new-theme pill being typed, then saved themes.
+                ForEach(model.sortedLibrary.filter { $0.id == "general" }) { set in
+                    themePill(set)
+                }
+
                 Button {
                     model.addDraft()
                     draftFocused = true
@@ -167,7 +171,7 @@ struct SetupView: View {
                         .onChange(of: draftFocused) { _, f in if f { model.setDraft(model.draft ?? "") } }
                 }
 
-                ForEach(model.sortedLibrary) { set in
+                ForEach(model.sortedLibrary.filter { $0.id != "general" }) { set in
                     themePill(set)
                 }
             }
