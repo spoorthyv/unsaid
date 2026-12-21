@@ -21,5 +21,5 @@ See [PUBLISHING.md](PUBLISHING.md) for App Store steps.
 ## Fonts
 
 The app bundles [Instrument Serif](https://github.com/Instrument/instrument-serif) and
-[Inter UI 2.5](https://github.com/rsms/inter), both under the SIL Open Font License 1.1.
+[Inter 4.1](https://github.com/rsms/inter), both under the SIL Open Font License 1.1.
 Their licences are in [`Unsaid/Fonts`](Unsaid/Fonts).

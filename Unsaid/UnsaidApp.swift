@@ -68,7 +68,12 @@ struct RootView: View {
             if let m = c.message { Text(m) }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { model.autoPause() }
+            if phase == .active {
+                model.clearIfStale()
+            } else {
+                model.autoPause()
+                model.touch()
+            }
         }
     }
 }

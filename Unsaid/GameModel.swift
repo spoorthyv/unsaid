@@ -24,9 +24,6 @@ struct RankRow: Identifiable {
     var rank: Int
     var name: String
     var score: Int
-    var color: Color? = nil
-    var members: String? = nil
-    var isNext = false
     var isFirst = false
 }
 
@@ -36,7 +33,7 @@ final class GameModel {
     var screen: Screen = .setup
 
     // MARK: Setup state
-    var setup: SetupState { didSet { Store.saveSetup(setup) } }
+    var setup: SetupState { didSet { Store.saveSetup(setup); touch() } }
     var library: [ThemeSet]
     var selection: ThemeSelection = .none
     var setupError: String?
@@ -48,6 +45,8 @@ final class GameModel {
     var showCategorySheet = false
     /// The team whose name and color are being edited in the team panel.
     var editingTeam: Int?
+    /// People you've finished games with, offered above the keyboard.
+    var knownNames: [KnownName] = Store.loadNames()
     var categoryPrompt = ""
     var categoryError: String?
     var categoryBusy = false
@@ -82,6 +81,45 @@ final class GameModel {
         library = Store.loadLibrary()
         clearThemeSelection()
         refreshResume()
+        clearIfStale()
+    }
+
+    // MARK: - Fresh start after a long break
+
+    /// How long the app can go unused before this group's details are cleared.
+    static let staleAfter: TimeInterval = 6 * 60 * 60
+
+    /// Marks the app as in use right now.
+    func touch() { Store.lastActive = .now }
+
+    /// Called on launch and whenever the app comes back. After 6 hours away, the players, teams,
+    /// team names and colors and any unfinished game belong to a past get-together, so they're
+    /// cleared. Turn length, skips, Teams or Individuals, and the category all stay.
+    func clearIfStale() {
+        defer { touch() }
+        guard let last = Store.lastActive, Date.now.timeIntervalSince(last) > Self.staleAfter else { return }
+
+        // Stop anything mid-turn.
+        countdownTask?.cancel(); countdownTask = nil
+        tickTask?.cancel(); tickTask = nil
+        UIApplication.shared.isIdleTimerDisabled = false
+        turnActive = false
+        paused = false
+        card = nil
+        confirm = nil
+        editingTeam = nil
+
+        Store.saveGame(nil)
+        game = nil
+        refreshResume()
+
+        var fresh = SetupState()
+        fresh.seconds = setup.seconds
+        fresh.skips = setup.skips
+        fresh.mode = setup.mode
+        setup = fresh
+        // A paid category still being written keeps its loading screen; it lands on the home page itself.
+        if screen != .loading { screen = .setup }
     }
 
     // MARK: - Themes
@@ -227,6 +265,7 @@ final class GameModel {
 
     /// Closes the saved game right where you are: no confirmation, no results screen.
     func endSaved() {
+        saveNames(Store.loadGame())
         Store.saveGame(nil)
         game = nil
         refreshResume()
@@ -327,7 +366,7 @@ final class GameModel {
         showReady()
     }
 
-    private func save() { Store.saveGame(game) }
+    private func save() { Store.saveGame(game); touch() }
 
     // MARK: - Turn order
 
@@ -615,26 +654,12 @@ final class GameModel {
 
     // MARK: - Scores
 
-    func rankedRows(highlightNext: Bool) -> [RankRow] {
-        guard let g = game else { return [] }
-        if let teams = g.teams, g.mode == .teams {
-            let next = highlightNext ? currentTeamIndex : nil
-            let sorted = teams.enumerated().sorted { $0.element.score > $1.element.score }
-            return sorted.enumerated().map { rank, item in
-                let (idx, t) = item
-                let leader = t.score == sorted[0].element.score && t.score > 0 && sorted[0].element.score != sorted[1].element.score
-                let members = t.members.map { n in "\(n) \(fmtPts(g.players.first { $0.name == n }?.score ?? 0))" }
-                    .joined(separator: " · ")
-                return RankRow(rank: rank + 1, name: t.name, score: t.score, color: Palette.teamColors[t.colorIndex],
-                               members: members, isNext: idx == next, isFirst: leader)
-            }
-        }
-        let next = highlightNext ? currentPlayerIndex : nil
-        let sorted = g.players.enumerated().sorted { $0.element.score > $1.element.score }
-        let top = sorted.first?.element.score ?? 0
-        return sorted.enumerated().map { rank, item in
-            RankRow(rank: rank + 1, name: item.element.name, score: item.element.score,
-                    isNext: item.offset == next, isFirst: item.element.score == top && top > 0)
+    /// Individuals play: everyone's final place.
+    var rankedRows: [RankRow] {
+        let sorted = (game?.players ?? []).sorted { $0.score > $1.score }
+        let top = sorted.first?.score ?? 0
+        return sorted.enumerated().map { rank, p in
+            RankRow(rank: rank + 1, name: p.name, score: p.score, isFirst: p.score == top && top > 0)
         }
     }
 
@@ -654,10 +679,43 @@ final class GameModel {
         return (list.filter { $0.1 == top }.map(\.0), top)
     }
 
+    // MARK: - Name history
+
+    /// Once a game is over, everyone in it goes into the name history (once per game,
+    /// and only if at least one turn was played).
+    private func saveNames(_ g: Game?) {
+        guard let g, g.turn > 0, g.namesSaved != true else { return }
+        Store.recordNames(g.players.map(\.name))
+        knownNames = Store.loadNames()
+        if game != nil { game!.namesSaved = true }
+    }
+
+    func renameKnownName(_ old: String, to raw: String) {
+        let new = raw.collapsedWhitespace
+        guard !new.isEmpty, new != old else { return }
+        Store.renameName(old, to: new)
+        knownNames = Store.loadNames()
+    }
+
+    func forgetName(_ name: String) {
+        Store.removeName(name)
+        knownNames = Store.loadNames()
+    }
+
+    /// Past names to offer above the keyboard: not already playing, and matching what's typed so far.
+    func nameSuggestions(typed: String) -> [String] {
+        let taken = Set(setup.players.map { $0.lowercased() })
+        let q = typed.trimmingCharacters(in: .whitespaces).lowercased()
+        return knownNames.map(\.name).filter { n in
+            !taken.contains(n.lowercased()) && (q.isEmpty || n.lowercased().hasPrefix(q))
+        }
+    }
+
     /// Shown at the end of every round (final = false) and when the game is over for good.
     func showResults(final: Bool) {
         guard game != nil else { return }
         resultsCanGo = !final && !game!.deck.isEmpty
+        if !resultsCanGo { saveNames(game) }
         if resultsCanGo {
             game!.roundOver = true
             save()
@@ -711,6 +769,7 @@ final class GameModel {
 
     /// Ends the game for good and goes straight back to the home screen (players are kept).
     func finishGame() {
+        saveNames(game)
         Store.saveGame(nil)
         newGameSamePlayers()
     }

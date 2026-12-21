@@ -21,6 +21,8 @@ enum Palette {
     static let dim = Color(hex: 0xe6e6e6)
     static let sub = Color.white.opacity(0.82)
     static let muted = Color.white.opacity(0.5)
+    /// Light gray for quieter text buttons like Reset and Shuffle.
+    static let quiet = Color.white.opacity(0.62)
     static let onAccent = Color(hex: 0x0c0c0d)
     static let good = Color(hex: 0x5be3a0)
     static let bad = Color(hex: 0xff7a6b)
@@ -43,7 +45,7 @@ enum Palette {
 
 enum AppFont {
     static func registerAll() {
-        for name in ["InstrumentSerif-Regular", "InstrumentSerif-Italic", "InterUI-Regular", "InterUI-Medium"] {
+        for name in ["InstrumentSerif-Regular", "InstrumentSerif-Italic", "Inter-Regular", "Inter-Medium"] {
             if let url = Bundle.main.url(forResource: name, withExtension: "ttf") {
                 CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
             }
@@ -52,7 +54,7 @@ enum AppFont {
     static func serif(_ size: CGFloat) -> Font { .custom("InstrumentSerif-Regular", fixedSize: size) }
     static func serifItalic(_ size: CGFloat) -> Font { .custom("InstrumentSerif-Italic", fixedSize: size) }
     static func inter(_ size: CGFloat, medium: Bool = false) -> Font {
-        .custom(medium ? "InterUI-Medium" : "InterUI-Regular", size: size)
+        .custom(medium ? "Inter-Medium" : "Inter-Regular", size: size)
     }
 }
 
@@ -114,6 +116,7 @@ extension View {
 struct LinkButton: View {
     var title: String
     var systemImage: String? = nil
+    var color: Color = .white
     var action: () -> Void
     var body: some View {
         Button(action: action) {
@@ -121,7 +124,7 @@ struct LinkButton: View {
                 if let systemImage { Label(title, systemImage: systemImage) } else { Text(title) }
             }
                 .font(AppFont.inter(15, medium: true))
-                .foregroundStyle(.white)
+                .foregroundStyle(color)
                 .padding(.vertical, 6)
         }
         .buttonStyle(.plain)

@@ -18,7 +18,7 @@ struct NameField: UIViewRepresentable {
     func makeUIView(context: Context) -> UITextField {
         let f = UITextField()
         f.delegate = context.coordinator
-        f.font = UIFont(name: "InterUI-Medium", size: 15) ?? .systemFont(ofSize: 15, weight: .medium)
+        f.font = UIFont(name: "Inter-Medium", size: 15) ?? .systemFont(ofSize: 15, weight: .medium)
         f.textColor = .white
         f.tintColor = .white
         f.autocapitalizationType = .words

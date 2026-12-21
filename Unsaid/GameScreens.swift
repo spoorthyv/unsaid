@@ -581,56 +581,88 @@ struct SummaryView: View {
 
 // MARK: - Scores
 
+/// Final team scores side by side, in the same spots as during the game.
+struct TeamResults: View {
+    var teams: [Team]
+    var players: [Player]
+
+    var body: some View {
+        let top = teams.map(\.score).max() ?? 0
+        HStack(spacing: 10) {
+            ForEach(teams.indices, id: \.self) { i in
+                tile(teams[i], leading: teams[i].score == top)
+            }
+        }
+        // Both tiles are as tall as the team with more players.
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Only the leading team gets its color as the outline (both do in a tie).
+    private func tile(_ t: Team, leading: Bool) -> some View {
+        let color = Palette.teamColors[t.colorIndex]
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return VStack(spacing: 0) {
+            fitted(t.name, AppFont.serifItalic(24), minScale: 0.7).foregroundStyle(color)
+            fitted("\(t.score)", AppFont.serif(72), minScale: 0.5).monospacedDigit()
+            Rectangle().fill(Palette.controlBorder).frame(height: 1)
+            VStack(spacing: 8) {
+                ForEach(scores(t), id: \.name) { p in
+                    HStack(spacing: 8) {
+                        Text(p.name).lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text("\(p.score)").monospacedDigit()
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .font(AppFont.inter(15)).foregroundStyle(Palette.sub)
+            .padding(.top, 14)
+        }
+        .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Palette.surface, in: shape)
+        .overlay(shape.strokeBorder(leading ? color : Palette.border, lineWidth: leading ? 1.5 : 1))
+    }
+
+    /// One line that shrinks to fit but keeps its full-size height, so both tiles stay level.
+    private func fitted(_ text: String, _ font: Font, minScale: CGFloat) -> some View {
+        Text(" ").font(font).frame(maxWidth: .infinity).accessibilityHidden(true)
+            .overlay { Text(text).font(font).lineLimit(1).minimumScaleFactor(minScale) }
+    }
+
+    /// The team's players, most points first.
+    private func scores(_ t: Team) -> [(name: String, score: Int)] {
+        t.members
+            .map { n in (name: n, score: players.first { $0.name == n }?.score ?? 0) }
+            .sorted { $0.score > $1.score }
+    }
+}
+
+/// Final scores in Individuals play, most points first.
 struct RankedList: View {
     var rows: [RankRow]
 
     var body: some View {
         VStack(spacing: 10) {
             ForEach(rows) { r in
-                if let color = r.color { teamRow(r, color) } else { playerRow(r) }
+                HStack(spacing: 12) {
+                    Text("\(r.rank)").foregroundStyle(Palette.muted).frame(width: 22, alignment: .leading)
+                    Text(r.name).foregroundStyle(Palette.gold).lineLimit(1)
+                    Spacer()
+                    Text("\(r.score)").monospacedDigit()
+                }
+                .font(AppFont.inter(17, medium: true))
+                .padding(.horizontal, 16).padding(.vertical, 15)
+                .background {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(r.isFirst
+                              ? AnyShapeStyle(LinearGradient(colors: [Palette.gold.opacity(0.12), Palette.surface], startPoint: .leading, endPoint: .trailing))
+                              : AnyShapeStyle(Palette.surface))
+                }
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.border))
             }
         }
     }
-
-    private func playerRow(_ r: RankRow) -> some View {
-        HStack(spacing: 12) {
-            Text("\(r.rank)").font(AppFont.inter(17, medium: true)).foregroundStyle(Palette.muted).frame(width: 22, alignment: .leading)
-            (Text(r.name) + (r.isNext ? Text(" · up next").font(AppFont.inter(13)) : Text("")))
-                .font(AppFont.inter(17, medium: true)).foregroundStyle(Palette.gold).lineLimit(1)
-            Spacer()
-            Text("\(r.score)").font(AppFont.inter(17, medium: true)).monospacedDigit()
-        }
-        .padding(.horizontal, 16).padding(.vertical, 15)
-        .background {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(r.isFirst
-                      ? AnyShapeStyle(LinearGradient(colors: [Palette.gold.opacity(0.12), Palette.surface], startPoint: .leading, endPoint: .trailing))
-                      : AnyShapeStyle(Palette.surface))
-        }
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(r.isNext ? Palette.gold : Palette.border, lineWidth: r.isNext ? 1.5 : 1))
-    }
-
-    private func teamRow(_ r: RankRow, _ color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 12) {
-                Text("\(r.rank)").font(AppFont.inter(17, medium: true)).foregroundStyle(Palette.muted).frame(width: 22, alignment: .leading)
-                Text(r.name).font(AppFont.serifItalic(26)).foregroundStyle(color).lineLimit(1)
-                if r.isNext { Text("· up next").font(AppFont.inter(14)).foregroundStyle(Palette.sub) }
-                Spacer()
-                Text("\(r.score)").font(AppFont.serif(36)).monospacedDigit()
-            }
-            if let m = r.members {
-                Text(m).font(AppFont.inter(14)).foregroundStyle(Palette.sub).padding(.leading, 34)
-            }
-        }
-        .padding(.horizontal, 18).padding(.vertical, 16)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        // One outline: the team whose turn is next keeps its color, the other team goes gray.
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .strokeBorder(showsNext && !r.isNext ? Color.white.opacity(0.22) : color, lineWidth: 1.5))
-    }
-
-    private var showsNext: Bool { rows.contains { $0.isNext } }
 }
 
 struct GameOverView: View {
@@ -656,7 +688,14 @@ struct GameOverView: View {
                         + (g?.deck.isEmpty == true ? " · out of words" : ""))
                     .font(AppFont.inter(15)).foregroundStyle(Palette.sub).multilineTextAlignment(.center)
                     .padding(.top, 6)
-                RankedList(rows: model.rankedRows(highlightNext: false)).padding(.top, 20)
+                Group {
+                    if let g, g.mode == .teams, let teams = g.teams {
+                        TeamResults(teams: teams, players: g.players)
+                    } else {
+                        RankedList(rows: model.rankedRows)
+                    }
+                }
+                .padding(.top, 20)
             }
             .padding(.horizontal, 20).padding(.vertical, 20)
             .frame(maxWidth: .infinity, minHeight: geo.size.height)

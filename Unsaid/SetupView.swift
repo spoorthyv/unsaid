@@ -6,6 +6,10 @@ struct SetupView: View {
     @State private var drafts = ["", "", ""]
     @State private var nameField: Int?
     @State private var confirmReset = false
+    /// A past name being renamed from its long-press menu, the text being typed, and the field to go back to.
+    @State private var renaming: String?
+    @State private var renameText = ""
+    @State private var renameReturnField: Int?
 
     private var teams: Bool { model.setup.mode == .teams }
     /// Reset shows once there's anything to reset; Shuffle teams needs at least 2 players.
@@ -25,23 +29,24 @@ struct SetupView: View {
                     .padding(.top, 16)
                 if showsTeamActions {
                     HStack {
-                        LinkButton(title: "Reset", systemImage: "arrow.counterclockwise") { confirmReset = true }
+                        LinkButton(title: "Reset", systemImage: "arrow.counterclockwise", color: Palette.quiet) { confirmReset = true }
+                        // On the button itself, so the pop-up's arrow points at Reset.
+                        .confirmationDialog("Reset teams?", isPresented: $confirmReset, titleVisibility: .visible) {
+                            Button("Reset", role: .destructive) {
+                                nameField = nil
+                                drafts = ["", "", ""]
+                                withAnimation(.spring(duration: 0.35, bounce: 0.12)) { model.resetTeams() }
+                            }
+                        } message: {
+                            Text("Removes every player and sets the team names and colors back to the start.")
+                        }
                         Spacer()
                         if model.setup.players.count > 1 {
-                            LinkButton(title: "Shuffle teams", systemImage: "shuffle") { model.shuffleTeams() }
+                            LinkButton(title: "Shuffle", systemImage: "shuffle", color: Palette.quiet) { model.shuffleTeams() }
                         }
                     }
                     // 10 + the buttons' own 6 = 16 under the team boxes.
                     .padding(.top, 10)
-                    .confirmationDialog("Reset teams?", isPresented: $confirmReset, titleVisibility: .visible) {
-                        Button("Reset", role: .destructive) {
-                            nameField = nil
-                            drafts = ["", "", ""]
-                            withAnimation(.spring(duration: 0.35, bounce: 0.12)) { model.resetTeams() }
-                        }
-                    } message: {
-                        Text("Removes every player and sets the team names and colors back to the start.")
-                    }
                 }
 
                 // Every section is 20 apart. Under Reset / Shuffle teams that's 14 + their own 6.
@@ -77,14 +82,78 @@ struct SetupView: View {
         .scrollDismissesKeyboard(.immediately)
         .modifier(DismissNameFieldOnDrag(field: $nameField))
         // A saved game floats at the bottom of the screen in a glass panel (hidden while typing names).
+        // While typing a name, people you've played with sit just above the keyboard instead.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if nameField == nil, let g = model.resumeGame {
+            if let f = nameField {
+                let names = model.nameSuggestions(typed: drafts[f])
+                if !names.isEmpty {
+                    suggestionRow(names, field: f)
+                        .transition(.opacity)
+                }
+            } else if let g = model.resumeGame {
                 Dock(bordered: true) { resumeRow(g) }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.snappy, value: model.resumeGame == nil)
         .animation(.snappy, value: nameField == nil)
+        .alert("Edit name", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $renameText)
+                .autocorrectionDisabled()
+            Button("Save") {
+                if let old = renaming { withAnimation(.snappy) { model.renameKnownName(old, to: renameText) } }
+                finishRename()
+            }
+            Button("Cancel", role: .cancel) { finishRename() }
+        }
+    }
+
+    /// After the edit prompt closes, put the cursor back in the name field it came from.
+    private func finishRename() {
+        renaming = nil
+        let f = renameReturnField
+        renameReturnField = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { nameField = f }
+    }
+
+    /// Past players, most-played first. Tapping one adds them, the same as typing it and pressing return.
+    private func suggestionRow(_ names: [String], field: Int) -> some View {
+        let tint = field < 2 ? model.teamColor(field) : Palette.gold
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(names, id: \.self) { n in
+                    Button {
+                        drafts[field] = n
+                        withAnimation(.spring(duration: 0.35, bounce: 0.12)) { commit(field) }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "plus").font(.system(size: 12, weight: .bold)).foregroundStyle(tint)
+                            Text(n).lineLimit(1)
+                        }
+                        .font(AppFont.inter(15, medium: true))
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(Palette.surface2, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Palette.controlBorder))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Add \(n)")
+                    // Long-press: fix the spelling or take them off the list.
+                    .contextMenu {
+                        Button("Edit", systemImage: "pencil") {
+                            renameReturnField = field
+                            renameText = n
+                            renaming = n
+                        }
+                        Button("Remove", systemImage: "trash", role: .destructive) {
+                            withAnimation(.snappy) { model.forgetName(n) }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 20).padding(.vertical, 10)
+        }
+        .background(Palette.bg.opacity(0.94))
+        .overlay(alignment: .top) { Rectangle().fill(Palette.border).frame(height: 1) }
     }
 
     // MARK: Header
@@ -450,9 +519,20 @@ struct CategorySheet: View {
                 }
                 .padding(.bottom, 14)
 
-                TextField("90s movies, or “Pixar characters, easy enough for kids”", text: $model.categoryPrompt, axis: .vertical)
+                TextField("", text: $model.categoryPrompt, axis: .vertical)
                     .focused($focused)
                     .lineLimit(2...5)
+                    // Our own hint: the built-in one gets cut to a single line and sits below the cursor.
+                    .overlay(alignment: .topLeading) {
+                        if model.categoryPrompt.isEmpty {
+                            Text("90s movies, or “Pixar characters, easy enough for kids”")
+                                .foregroundStyle(Color(.placeholderText))
+                                .fixedSize(horizontal: false, vertical: true)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .accessibilityLabel("Describe your category")
                     .font(AppFont.inter(16))
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14, style: .continuous))

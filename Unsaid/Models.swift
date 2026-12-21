@@ -71,6 +71,15 @@ struct Game: Codable {
     var sd: SuddenDeath? = nil
     var roundOver: Bool = false
     var sdPlayed: Bool = false
+    /// Set once this game's players have gone into the name history, so they're counted once.
+    var namesSaved: Bool? = nil
+}
+
+/// Someone you've finished a game with, offered above the keyboard next time.
+struct KnownName: Codable {
+    var name: String
+    var games: Int
+    var last: Date
 }
 
 enum Outcome: String, Codable {
