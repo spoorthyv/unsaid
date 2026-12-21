@@ -25,6 +25,8 @@ struct SetupState: Codable {
     var mode: Mode = .teams
     var team: [String: Int] = [:]          // player name -> 0 or 1
     var teamNames: [String] = ["Team 1", "Team 2"]
+    /// Each team's color, as an index into Palette.teamColors. Optional so older saves still load.
+    var teamColors: [Int]? = nil
 }
 
 struct Player: Codable {
@@ -107,4 +109,8 @@ func fmtPts(_ n: Int) -> String { (n > 0 ? "+" : "") + String(n) }
 func joinNames(_ names: [String]) -> String {
     guard names.count > 1 else { return names.joined() }
     return names.dropLast().joined(separator: ", ") + " & " + names.last!
+}
+
+extension Array {
+    subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
 }

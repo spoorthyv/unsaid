@@ -25,7 +25,17 @@ enum Palette {
     static let good = Color(hex: 0x5be3a0)
     static let bad = Color(hex: 0xff7a6b)
     static let lowTime = Color(hex: 0x962620)
-    static let teamColors = [Color(hex: 0xff8ef6), Color(hex: 0x6fd3ff)]
+    /// Team colors to pick from, all as light and soft as each other. Pink and blue come first:
+    /// they're the defaults, and older saves store a team's color as an index into this list.
+    /// The rest are spread around the color wheel at the same strength (full brightness, about
+    /// 55% saturation), so no two look alike.
+    static let teamColors = [
+        Color(hex: 0xff8ef6), Color(hex: 0x6fd3ff), Color(hex: 0xff738a), Color(hex: 0xffad73),
+        Color(hex: 0xffec73), Color(hex: 0xb9ff73), Color(hex: 0x73ffad), Color(hex: 0xb38bff),
+    ]
+    static let teamColorNames = ["Pink", "Blue", "Red", "Orange", "Yellow", "Lime", "Green", "Violet"]
+    /// The order the team panel shows them in: around the rainbow.
+    static let teamColorOrder = [2, 3, 4, 5, 6, 1, 7, 0]
     /// Individuals play: a gold as light and soft as the two team colors.
     static let gold = Color(hex: 0xffd166)
     static let onTeam = Color(hex: 0x120d22)

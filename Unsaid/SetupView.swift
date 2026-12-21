@@ -8,6 +8,8 @@ struct SetupView: View {
     @State private var confirmReset = false
 
     private var teams: Bool { model.setup.mode == .teams }
+    /// Reset shows once there's anything to reset; Shuffle teams needs at least 2 players.
+    private var showsTeamActions: Bool { teams && model.teamsChanged }
 
     var body: some View {
         ScrollView {
@@ -21,25 +23,29 @@ struct SetupView: View {
                     .animation(.spring(duration: 0.35, bounce: 0.12), value: model.setup.players)
                     .animation(.spring(duration: 0.35, bounce: 0.12), value: model.setup.team)
                     .padding(.top, 16)
-                if teams && model.setup.players.count > 1 {
+                if showsTeamActions {
                     HStack {
                         LinkButton(title: "Reset", systemImage: "arrow.counterclockwise") { confirmReset = true }
                         Spacer()
-                        LinkButton(title: "Shuffle teams", systemImage: "shuffle") { model.shuffleTeams() }
+                        if model.setup.players.count > 1 {
+                            LinkButton(title: "Shuffle teams", systemImage: "shuffle") { model.shuffleTeams() }
+                        }
                     }
                     // 10 + the buttons' own 6 = 16 under the team boxes.
                     .padding(.top, 10)
-                    .confirmationDialog("Remove all players?", isPresented: $confirmReset, titleVisibility: .visible) {
-                        Button("Remove all", role: .destructive) {
+                    .confirmationDialog("Reset teams?", isPresented: $confirmReset, titleVisibility: .visible) {
+                        Button("Reset", role: .destructive) {
                             nameField = nil
                             drafts = ["", "", ""]
-                            withAnimation(.spring(duration: 0.35, bounce: 0.12)) { model.resetPlayers() }
+                            withAnimation(.spring(duration: 0.35, bounce: 0.12)) { model.resetTeams() }
                         }
+                    } message: {
+                        Text("Removes every player and sets the team names and colors back to the start.")
                     }
                 }
 
                 // Every section is 20 apart. Under Reset / Shuffle teams that's 14 + their own 6.
-                fieldHead("Category", top: teams && model.setup.players.count > 1 ? 14 : 20) { EmptyView() }
+                fieldHead("Category", top: showsTeamActions ? 14 : 20) { EmptyView() }
                 themePills
 
                 // 18 + the category row's own 2 = 20.
@@ -84,8 +90,13 @@ struct SetupView: View {
     // MARK: Header
 
     private var header: some View {
-        Text("Unsaid").font(AppFont.serifItalic(40)).padding(.top, 8)
-            .frame(maxWidth: .infinity)
+        HStack(spacing: 12) {
+            CardsMark().frame(width: 34, height: 36)
+            Text("Unsaid").font(AppFont.serifItalic(40))
+        }
+        .padding(.top, 8)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 
     private func resumeRow(_ g: Game) -> some View {
@@ -268,14 +279,24 @@ struct SetupView: View {
     }
 
     private func teamBox(_ t: Int) -> some View {
-        let color = Palette.teamColors[t]
+        let color = model.teamColor(t)
         let members = model.teamMembers(t)
         return VStack(alignment: .leading, spacing: 6) {
-            TextField("Team \(t + 1)", text: Binding(get: { model.setup.teamNames[t] }, set: { model.setup.teamNames[t] = String($0.prefix(20)) }))
-                .font(AppFont.serifItalic(24))
-                .foregroundStyle(color)
-                .autocorrectionDisabled()
-                .padding(.horizontal, 4).padding(.top, 4).padding(.bottom, 4)
+            // Tap the name to rename the team or change its color in a panel.
+            Button {
+                nameField = nil
+                model.editingTeam = t
+            } label: {
+                Text(teamName(t))
+                    .font(AppFont.serifItalic(24))
+                    .foregroundStyle(color)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 4).padding(.top, 4).padding(.bottom, 4)
+            .accessibilityHint("Changes the team's name and color")
             ForEach(members, id: \.self) { p in
                 HStack(spacing: 4) {
                     Text(p).lineLimit(1).truncationMode(.tail)
@@ -480,6 +501,107 @@ struct CategorySheet: View {
     }
 }
 
+/// Tap a team's name: a floating glass panel above the keyboard to rename it and pick its color.
+struct TeamSheet: View {
+    @Environment(GameModel.self) private var model
+    let team: Int
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let color = model.teamColor(team)
+        let other = model.teamColorIndex(1 - team)
+        ZStack(alignment: .bottom) {
+            // Tap outside to close.
+            Color.black.opacity(0.45)
+                .ignoresSafeArea()
+                .onTapGesture { close() }
+
+            VStack(alignment: .leading, spacing: 0) {
+                // Same type and spacing as the category panel.
+                HStack(alignment: .center) {
+                    Text("Edit team").font(AppFont.serif(24))
+                    Spacer(minLength: 10)
+                    Button { close() } label: {
+                        Image(systemName: "xmark").font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Palette.dim)
+                            .frame(width: 30, height: 30)
+                            .background(Color.white.opacity(0.1), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close")
+                }
+                .padding(.bottom, 14)
+
+                TextField("Team \(team + 1)", text: Binding(
+                    get: { model.setup.teamNames[team] },
+                    set: { model.setup.teamNames[team] = String($0.prefix(20)) }))
+                    .focused($focused)
+                    .font(AppFont.serifItalic(26))
+                    .foregroundStyle(color)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .onSubmit { close() }
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(color.opacity(0.6), lineWidth: 1.5))
+
+                FieldLabel(text: "Color").padding(.top, 18).padding(.bottom, 10)
+                HStack(spacing: 0) {
+                    ForEach(Palette.teamColorOrder, id: \.self) { i in
+                        swatch(i, on: i == model.teamColorIndex(team), taken: i == other)
+                        if i != Palette.teamColorOrder.last { Spacer(minLength: 4) }
+                    }
+                }
+
+                Button("Done") { close() }
+                    .appButton()
+                    .padding(.top, 18)
+            }
+            .padding(20)
+            .glassPanel()
+            .padding(.horizontal, 8)
+            .padding(.bottom, 8)
+            .frame(maxWidth: 520)
+        }
+        .foregroundStyle(.white)
+        .onAppear { focused = true }
+    }
+
+    private func swatch(_ i: Int, on: Bool, taken: Bool) -> some View {
+        Button {
+            // Not .disabled: that would dim the other team's color, which should show in full.
+            guard !taken else { return }
+            withAnimation(.snappy(duration: 0.2)) { model.setTeamColor(team, i) }
+        } label: {
+            Circle().fill(Palette.teamColors[i])
+                .frame(width: 32, height: 32)
+                .overlay {
+                    if on {
+                        Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Palette.onTeam)
+                    } else if taken {
+                        // The other team's color: still shown in full, crossed out.
+                        Rectangle().fill(Palette.onTeam)
+                            .frame(width: 2.5, height: 40)
+                            .rotationEffect(.degrees(45))
+                    }
+                }
+                .clipShape(Circle())
+                // A white ring around the chosen color.
+                .padding(3)
+                .overlay(Circle().strokeBorder(on ? Color.white : .clear, lineWidth: 2))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(taken ? "\(Palette.teamColorNames[i]), taken by the other team" : Palette.teamColorNames[i])
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func close() {
+        focused = false
+        model.editingTeam = nil
+    }
+}
+
 /// Closes the name keyboard the moment the page is dragged.
 private struct DismissNameFieldOnDrag: ViewModifier {
     @Binding var field: Int?
@@ -500,5 +622,25 @@ private struct DismissNameFieldOnDrag: ViewModifier {
         } else {
             pulled
         }
+    }
+}
+
+/// The app icon's two overlapping cards, as a simple outline.
+private struct CardsMark: View {
+    var body: some View {
+        let card = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        ZStack {
+            // Back card, tilted right; the front card cuts it away where they overlap.
+            ZStack {
+                card.strokeBorder(.white.opacity(0.5), lineWidth: 1.9)
+                    .frame(width: 21.5, height: 28.5).rotationEffect(.degrees(10)).offset(x: 5.5, y: 2)
+                card.fill(.black).frame(width: 21.5, height: 28.5).rotationEffect(.degrees(-6)).offset(x: -3.5, y: -1)
+                    .blendMode(.destinationOut)
+            }
+            .compositingGroup()
+            card.strokeBorder(.white, lineWidth: 1.9)
+                .frame(width: 21.5, height: 28.5).rotationEffect(.degrees(-6)).offset(x: -3.5, y: -1)
+        }
+        .accessibilityHidden(true)
     }
 }

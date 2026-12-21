@@ -46,6 +46,8 @@ final class GameModel {
     // New category (the + button)
     let purchases = Purchases()
     var showCategorySheet = false
+    /// The team whose name and color are being edited in the team panel.
+    var editingTeam: Int?
     var categoryPrompt = ""
     var categoryError: String?
     var categoryBusy = false
@@ -169,9 +171,32 @@ final class GameModel {
     func moveToOtherTeam(_ name: String) { setup.team[name] = 1 - teamOf(name) }
 
     /// Clears every name from both teams.
-    func resetPlayers() {
+    /// Clears every name from both teams and sets the team names and colors back to the defaults.
+    func resetTeams() {
         setup.players = []
         setup.team = [:]
+        setup.teamNames = SetupState().teamNames
+        setup.teamColors = nil
+    }
+
+    /// True once there's anything for Reset to undo: a player, a renamed team or a changed color.
+    var teamsChanged: Bool {
+        !setup.players.isEmpty || setup.teamNames != SetupState().teamNames
+            || teamColorIndex(0) != 0 || teamColorIndex(1) != 1
+    }
+
+    /// Team t's color, as an index into Palette.teamColors (pink and blue unless changed).
+    func teamColorIndex(_ t: Int) -> Int {
+        let i = setup.teamColors?[safe: t] ?? t
+        return Palette.teamColors.indices.contains(i) ? i : t
+    }
+
+    func teamColor(_ t: Int) -> Color { Palette.teamColors[teamColorIndex(t)] }
+
+    func setTeamColor(_ t: Int, _ i: Int) {
+        var c = [teamColorIndex(0), teamColorIndex(1)]
+        c[t] = i
+        setup.teamColors = c
     }
 
     func shuffleTeams() {
@@ -294,7 +319,7 @@ final class GameModel {
         if g.mode == .teams {
             g.teams = (0...1).map { t in
                 let n = setup.teamNames[t].trimmingCharacters(in: .whitespaces)
-                return Team(name: n.isEmpty ? "Team \(t + 1)" : n, colorIndex: t, members: teamMembers(t))
+                return Team(name: n.isEmpty ? "Team \(t + 1)" : n, colorIndex: teamColorIndex(t), members: teamMembers(t))
             }
         }
         game = g

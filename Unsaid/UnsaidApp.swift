@@ -45,8 +45,15 @@ struct RootView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .zIndex(1)
             }
+            // Tapping a team's name opens its panel the same way.
+            if let t = model.editingTeam {
+                TeamSheet(team: t)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(1)
+            }
         }
         .animation(.snappy, value: model.showCategorySheet)
+        .animation(.snappy, value: model.editingTeam)
         .animation(.easeOut(duration: 0.15), value: model.screen)
         .font(AppFont.inter(16))
         .foregroundStyle(.white)
