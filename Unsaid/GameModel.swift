@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-enum Screen { case setup, loading, ready, turn, summary, board, over }
+enum Screen { case setup, loading, ready, turn, summary, over }
 enum ThemeSelection: Equatable { case none, draft, saved(String) }
 
 struct ConfirmPrompt: Identifiable {
@@ -242,12 +242,11 @@ final class GameModel {
         showReady()
     }
 
+    /// Closes the saved game right where you are: no confirmation, no results screen.
     func endSaved() {
-        guard let g = Store.loadGame() else { return refreshResume() }
-        confirm = ConfirmPrompt(title: "End the “\(g.theme)” game and see the final scores?", confirm: "End game", destructive: true) { [self] in
-            game = g
-            showResults(final: true)
-        }
+        Store.saveGame(nil)
+        game = nil
+        refreshResume()
     }
 
     // MARK: - Start
@@ -506,7 +505,8 @@ final class GameModel {
         save()
         if game!.deck.isEmpty { return showResults(final: true) }
         if game!.roundOver { return showResults(final: false) }
-        screen = .board
+        // Straight to pass-the-phone, which shows the running scores.
+        screen = .ready
     }
 
     // MARK: - Scores
@@ -593,9 +593,10 @@ final class GameModel {
         showReady()
     }
 
+    /// Ends the game for good and goes straight back to the home screen (players are kept).
     func finishGame() {
         Store.saveGame(nil)
-        showResults(final: true)
+        newGameSamePlayers()
     }
 
     func newGameSamePlayers() {

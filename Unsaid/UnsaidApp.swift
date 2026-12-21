@@ -33,7 +33,6 @@ struct RootView: View {
                 case .ready: ReadyView()
                 case .turn: TurnView()
                 case .summary: SummaryView()
-                case .board: BoardView()
                 case .over: GameOverView()
                 }
             }

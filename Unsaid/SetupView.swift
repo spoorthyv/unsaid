@@ -12,7 +12,6 @@ struct SetupView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
-                if let g = model.resumeGame { resumeCard(g).padding(.top, 18) }
                 modePicker.padding(.top, 22)
 
                 fieldHead("Category") {
@@ -56,6 +55,14 @@ struct SetupView: View {
             .padding(.bottom, 20)
         }
         .scrollDismissesKeyboard(.interactively)
+        // A saved game floats at the bottom of the screen in a glass panel.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let g = model.resumeGame {
+                Dock(bordered: true) { resumeRow(g) }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: model.resumeGame == nil)
     }
 
     // MARK: Header
@@ -82,8 +89,8 @@ struct SetupView: View {
         }
     }
 
-    private func resumeCard(_ g: Game) -> some View {
-        HStack(spacing: 12) {
+    private func resumeRow(_ g: Game) -> some View {
+        HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Game in progress").font(AppFont.serif(22))
                 Text("“\(g.theme)” · round \(g.round)").font(AppFont.inter(14)).foregroundStyle(Palette.sub)
@@ -93,9 +100,8 @@ struct SetupView: View {
             Button("End") { model.endSaved() }.appButton(.light, small: true)
             Button("Resume") { model.resume() }.appButton(small: true)
         }
-        .padding(.vertical, 14).padding(.leading, 18).padding(.trailing, 14)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white, lineWidth: 1.5))
+        .padding(.leading, 8)
+        .padding(.vertical, 8)
     }
 
     // MARK: Mode

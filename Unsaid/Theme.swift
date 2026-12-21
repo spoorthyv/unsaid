@@ -119,6 +119,8 @@ struct LinkButton: View {
 /// Dock pinned to the bottom of a screen; content scrolls under it.
 /// iOS 26 and later: a floating Liquid Glass panel. Earlier: a frosted bar.
 struct Dock<Content: View>: View {
+    /// Draws a thin light outline around the glass panel.
+    var bordered = false
     @ViewBuilder var content: Content
     var body: some View {
         if #available(iOS 26.0, *) {
@@ -127,6 +129,12 @@ struct Dock<Content: View>: View {
                 .padding(12)
                 // A dark tint is the native way to deepen glass; it still refracts what's behind it.
                 .glassEffect(.regular.tint(.black.opacity(0.55)), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .overlay {
+                    if bordered {
+                        RoundedRectangle(cornerRadius: 26, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.28), lineWidth: 1)
+                    }
+                }
                 .padding(.horizontal, 8)
                 .padding(.bottom, 4)
                 .frame(maxWidth: 520)
