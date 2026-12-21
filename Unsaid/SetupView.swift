@@ -2,8 +2,9 @@ import SwiftUI
 
 struct SetupView: View {
     @Environment(GameModel.self) private var model
-    @State private var newName = ""
-    @FocusState private var nameFocused: Bool
+    /// What's typed in each "Add name" field: 0 and 1 are the team boxes, 2 is the solo box.
+    @State private var drafts = ["", "", ""]
+    @State private var nameField: Int?
 
     private var teams: Bool { model.setup.mode == .teams }
 
@@ -13,51 +14,53 @@ struct SetupView: View {
                 header
                 modePicker.padding(.top, 22)
 
+                // The Teams/Solo picker above says what this is, so no header.
+                Group { if teams { teamsGrid } else { soloBox } }
+                    // One smooth spring for names coming and going, instead of per-call animations.
+                    .animation(.spring(duration: 0.35, bounce: 0.12), value: model.setup.players)
+                    .animation(.spring(duration: 0.35, bounce: 0.12), value: model.setup.team)
+                    .padding(.top, 16)
+                if teams && model.setup.players.count > 1 {
+                    LinkButton(title: "Shuffle teams", systemImage: "shuffle") { model.shuffleTeams() }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 14)
+                }
+
                 fieldHead("Category") { EmptyView() }
                 themePills
 
                 FieldLabel(text: "Turn length").padding(.top, 22).padding(.bottom, 10)
                 timePicker
 
-                fieldHead(teams ? "Teams" : "Players") {
-                    if teams && !model.setup.players.isEmpty {
-                        LinkButton(title: "Shuffle", systemImage: "shuffle") {
-                            withAnimation(.snappy) { model.shuffleTeams() }
-                        }
-                    }
-                }
-                if teams {
-                    teamsGrid
-                } else if !model.setup.players.isEmpty {
-                    soloChips
-                }
-                addTray.padding(.top, 12)
-
                 if let e = model.setupError { ErrorBox(text: e).padding(.top, 18) }
 
                 // At the end of the page, not pinned to the screen.
                 Button("Start game") {
-                    if !newName.trimmingCharacters(in: .whitespaces).isEmpty { model.addPlayers(newName); newName = "" }
-                    nameFocused = false
+                    commitAllDrafts()
+                    nameField = nil
                     model.start()
                 }
                 .appButton()
-                .disabled(!model.startReady && newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(!model.startReady && !hasDraft)
                 .padding(.top, 32)
             }
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 20)
+            // Tap anywhere that isn't a control to put the keyboard away.
+            .contentShape(Rectangle())
+            .onTapGesture { if nameField != nil { nameField = nil } }
         }
         .scrollDismissesKeyboard(.interactively)
-        // A saved game floats at the bottom of the screen in a glass panel.
+        // A saved game floats at the bottom of the screen in a glass panel (hidden while typing names).
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let g = model.resumeGame {
+            if nameField == nil, let g = model.resumeGame {
                 Dock(bordered: true) { resumeRow(g) }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.snappy, value: model.resumeGame == nil)
+        .animation(.snappy, value: nameField == nil)
     }
 
     // MARK: Header
@@ -197,7 +200,8 @@ struct SetupView: View {
 
     // MARK: Players
 
-    private var soloChips: some View {
+    /// Solo: everyone's chips and the "Add name" field in one box.
+    private var soloBox: some View {
         FlowLayout(spacing: 8) {
             ForEach(model.setup.players, id: \.self) { p in
                 HStack(spacing: 4) {
@@ -208,8 +212,14 @@ struct SetupView: View {
                 .padding(.leading, 14).padding(.trailing, 7).padding(.vertical, 7)
                 .background(Palette.surface2, in: Capsule())
                 .overlay(Capsule().strokeBorder(Palette.border))
+                .transition(pillTransition)
             }
+            addField(2, tint: .white)
         }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(.black, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.controlBorder))
     }
 
     private var teamsGrid: some View {
@@ -227,15 +237,12 @@ struct SetupView: View {
                 .foregroundStyle(color)
                 .autocorrectionDisabled()
                 .padding(.horizontal, 4).padding(.top, 4).padding(.bottom, 4)
-            if members.isEmpty {
-                Text("No one yet").font(AppFont.inter(14)).foregroundStyle(Palette.muted).padding(.horizontal, 4).padding(.vertical, 6)
-            }
             ForEach(members, id: \.self) { p in
                 HStack(spacing: 4) {
                     Text(p).lineLimit(1).truncationMode(.tail)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
-                        .onTapGesture { withAnimation(.snappy) { model.moveToOtherTeam(p) } }
+                        .onTapGesture { model.moveToOtherTeam(p) }
                         .accessibilityHint("Moves \(p) to the other team")
                     removeButton(p, color: Palette.onTeam.opacity(0.6))
                 }
@@ -243,7 +250,9 @@ struct SetupView: View {
                 .foregroundStyle(Palette.onTeam)
                 .padding(.leading, 12).padding(.trailing, 5).padding(.vertical, 7)
                 .background(color, in: Capsule())
+                .transition(pillTransition)
             }
+            addField(t, tint: color)
         }
         .padding(.horizontal, 8).padding(.top, 6).padding(.bottom, 10)
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -252,7 +261,7 @@ struct SetupView: View {
     }
 
     private func removeButton(_ p: String, color: Color) -> some View {
-        Button { withAnimation(.snappy) { model.removePlayer(p) } } label: {
+        Button { model.removePlayer(p) } label: {
             Image(systemName: "xmark").font(.system(size: 11, weight: .bold))
                 .foregroundStyle(color).frame(width: 24, height: 24).contentShape(Circle())
         }
@@ -260,38 +269,74 @@ struct SetupView: View {
         .accessibilityLabel("Remove \(p)")
     }
 
-    private var addTray: some View {
-        let empty = newName.trimmingCharacters(in: .whitespaces).isEmpty
+    // MARK: - Adding names
+
+    /// The "+ Add name" pill at the end of a box. Return adds the name and stays here for the next one;
+    /// return on an empty field closes the keyboard.
+    private func addField(_ i: Int, tint: Color) -> some View {
+        let on = nameField == i
         return HStack(spacing: 6) {
-            TextField("Add a player", text: $newName)
-                .focused($nameFocused)
-                .textInputAutocapitalization(.words)
-                .autocorrectionDisabled()
-                .textContentType(.none)
-                .submitLabel(.done)
-                .onSubmit(add)
-                .padding(.horizontal, 10).padding(.vertical, 10)
-                .onChange(of: newName) { _, v in if v.count > 24 && !v.contains(",") { newName = String(v.prefix(24)) } }
-            Button("Add", action: add)
-                .font(AppFont.inter(16, medium: true))
-                .padding(.horizontal, 20).frame(maxHeight: .infinity)
-                .foregroundStyle(empty ? Palette.muted : Palette.onAccent)
-                .background(empty ? Palette.surface2 : .white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .buttonStyle(.plain)
-                .disabled(empty)
+            Image(systemName: "plus").font(.system(size: 12, weight: .bold))
+                .foregroundStyle(light(tint))
+            NameField(text: $drafts[i], focused: $nameField, index: i,
+                      placeholder: "Add name", placeholderColor: light(tint),
+                      accessibilityLabel: i < 2 ? "Add a player to \(teamName(i))" : "Add a player") {
+                commit(i)
+            }
+            .fixedSize(horizontal: false, vertical: true)   // one line tall, never stretched
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(6)
-        .background(.black, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .strokeBorder(nameFocused ? Color.white.opacity(0.45) : Palette.controlBorder))
+        .font(AppFont.inter(15, medium: true))
+        .foregroundStyle(.white)
+        .padding(.leading, 12).padding(.trailing, 10)
+        .frame(minHeight: 38)
+        .frame(minWidth: i == 2 ? 130 : nil)
+        .background(tint.opacity(on ? 0.14 : 0.06), in: Capsule())
+        .overlay(Capsule().strokeBorder(tint.opacity(on ? 0.9 : 0.4), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+        .contentShape(Capsule())
+        .onTapGesture { nameField = i }
     }
 
-    private func add() {
-        guard !newName.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        withAnimation(.snappy) { model.addPlayers(newName) }
-        newName = ""
-        nameFocused = true
+    /// The team color, lightened, for the "Add name" text.
+    private func light(_ c: Color) -> Color {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a)
+        let k: CGFloat = 0.45   // how far toward white
+        return Color(red: r + (1 - r) * k, green: g + (1 - g) * k, blue: b + (1 - b) * k).opacity(0.85)
+    }
+
+    private var pillTransition: AnyTransition {
+        .asymmetric(insertion: .scale(scale: 0.6, anchor: .leading).combined(with: .opacity),
+                    removal: .scale(scale: 0.8).combined(with: .opacity))
+    }
+
+    private func teamName(_ t: Int) -> String {
+        let n = model.setup.teamNames[t].trimmingCharacters(in: .whitespaces)
+        return n.isEmpty ? "Team \(t + 1)" : n
+    }
+
+    private var hasDraft: Bool { drafts.contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty } }
+
+    private func commit(_ i: Int) {
+        let text = drafts[i]
+        drafts[i] = ""
+        if text.trimmingCharacters(in: .whitespaces).isEmpty {
+            nameField = nil            // return on an empty field: done
+            return
+        }
+        model.addPlayers(text, team: i < 2 ? i : nil)
+        // Next name goes to the smaller team (the other one on a tie). Solo stays put.
+        if i < 2 {
+            let a = model.teamMembers(0).count, b = model.teamMembers(1).count
+            let next = a == b ? 1 - i : (a < b ? 0 : 1)
+            nameField = next
+        }
+    }
+
+    private func commitAllDrafts() {
+        for i in drafts.indices where !drafts[i].trimmingCharacters(in: .whitespaces).isEmpty {
+            model.addPlayers(drafts[i], team: i < 2 ? i : nil)
+            drafts[i] = ""
+        }
     }
 }
 

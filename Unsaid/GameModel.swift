@@ -66,6 +66,9 @@ final class GameModel {
     var flash: FlashEvent?
     private var endsAt = Date()
     private var tickTask: Task<Void, Never>?
+    /// 3, 2, 1 shown after Start turn, before the clock starts. nil when not counting down.
+    var countdown: Int?
+    private var countdownTask: Task<Void, Never>?
     private var lastBeep: Int?
     var summaryTitle = ""
 
@@ -145,15 +148,16 @@ final class GameModel {
     func teamOf(_ name: String) -> Int { setup.team[name] == 1 ? 1 : 0 }
     func teamMembers(_ t: Int) -> [String] { setup.players.filter { teamOf($0) == t } }
 
-    func addPlayers(_ text: String) {
-        // Allow "Ana, Ben, Cy" in one go.
-        for part in text.split(separator: ",") { addPlayer(String(part)) }
+    /// Adds one or more names ("Ana, Ben, Cy" works too). With a team, they join that team;
+    /// otherwise they go to whichever team is smaller.
+    func addPlayers(_ text: String, team: Int? = nil) {
+        for part in text.split(separator: ",") { addPlayer(String(part), team: team) }
     }
 
-    private func addPlayer(_ raw: String) {
+    private func addPlayer(_ raw: String, team: Int?) {
         let name = raw.collapsedWhitespace
         guard !name.isEmpty, !setup.players.contains(where: { $0.lowercased() == name.lowercased() }) else { return }
-        setup.team[name] = teamMembers(1).count < teamMembers(0).count ? 1 : 0
+        setup.team[name] = team ?? (teamMembers(1).count < teamMembers(0).count ? 1 : 0)
         setup.players.append(name)
     }
 
@@ -322,8 +326,38 @@ final class GameModel {
             return g.turn % g.players.count
         }
         let t = currentTeam!
-        let name = t.members[t.next % t.members.count]
+        var name = t.members[t.next % t.members.count]
+        // In sudden death the team picks who goes.
+        if let sd = g.sd, let pick = sd.picks?[sd.order[sd.i]], t.members.contains(pick) { name = pick }
         return g.players.firstIndex { $0.name == name } ?? 0
+    }
+
+    /// Sudden death (teams): the team up now picks who gives the clues.
+    var canPickPlayer: Bool { isTeams && game?.sd != nil }
+
+    /// Sudden death (teams): players who can't be picked yet because they've already gone
+    /// (until everyone on their team has had a turn).
+    var alreadyWent: Set<String> {
+        guard canPickPlayer, let sd = game?.sd else { return [] }
+        return Set(sd.used?[sd.order[sd.i]] ?? [])
+    }
+
+    /// Sudden death went another round because it was still tied.
+    var stillTied: Bool { (game?.sd?.round ?? 1) > 1 }
+
+    /// Sudden death (teams): the team up now hasn't picked yet, so no one can start.
+    var needsPick: Bool {
+        guard canPickPlayer, let sd = game?.sd else { return false }
+        return sd.picks?[sd.order[sd.i]] == nil
+    }
+
+    func pickPlayer(_ name: String) {
+        guard var sd = game?.sd, isTeams, !alreadyWent.contains(name) else { return }
+        var picks = sd.picks ?? [:]
+        picks[sd.order[sd.i]] = name
+        sd.picks = picks
+        game!.sd = sd
+        save()
     }
 
     var currentPlayer: Player? { game?.players[currentPlayerIndex] }
@@ -334,8 +368,11 @@ final class GameModel {
 
     var progressText: String {
         guard let g = game else { return "" }
-        if let sd = g.sd { return "Sudden death · turn \(sd.i + 1) of \(sd.order.count)" }
-        return "Round \(g.round) · turn \(min(roundTurn + 1, roundLen)) of \(roundLen)"
+        if let sd = g.sd {
+            let r = sd.round ?? 1
+            return "Sudden death\(r > 1 ? " \(r)" : "") · Turn \(sd.i + 1) of \(sd.order.count)"
+        }
+        return "Round \(g.round) · Turn \(min(roundTurn + 1, roundLen)) of \(roundLen)"
     }
 
     func showReady() {
@@ -345,8 +382,34 @@ final class GameModel {
 
     // MARK: - Turn
 
+    /// Start turn: count down 3, 2, 1 so everyone can settle in, then start the clock.
+    func beginCountdown() {
+        guard countdown == nil, game != nil, !needsPick else { return }
+        countdownTask?.cancel()
+        Sound.shared.preload()
+        countdownTask = Task { [self] in
+            for n in stride(from: 3, through: 1, by: -1) {
+                countdown = n
+                Sound.shared.beep(660, 0.12)
+                Haptics.tap()
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled || screen != .ready { countdown = nil; return }
+            }
+            countdown = nil
+            Sound.shared.beep(990, 0.2)
+            startTurn()
+        }
+    }
+
+    func cancelCountdown() {
+        countdownTask?.cancel()
+        countdownTask = nil
+        countdown = nil
+    }
+
     func startTurn() {
         guard let g = game else { return }
+        Sound.shared.preload()
         results = []
         remaining = Double(g.seconds)
         paused = false
@@ -398,8 +461,18 @@ final class GameModel {
         results.append(TurnResult(card: c, result: outcome))
         if outcome == .skip { game?.deck.append(c) }   // skipped words go to the bottom of the pile
         if !swiped { flash = FlashEvent(outcome: outcome) }
-        outcome == .taboo ? Haptics.taboo() : Haptics.tap()
+        // A swipe already played these the moment the card was let go.
+        if !swiped { feedback(outcome) }
         drawCard()
+    }
+
+    /// The sound and buzz for a result.
+    func feedback(_ outcome: Outcome) {
+        switch outcome {
+        case .correct: Sound.shared.correct(); Haptics.tap()
+        case .taboo: Sound.shared.wrong(); Haptics.taboo()
+        case .skip: Haptics.tap()
+        }
     }
 
     func undo() {
@@ -459,13 +532,32 @@ final class GameModel {
         game!.players[currentPlayerIndex].score += pts
         if let t = currentTeamIndex {
             game!.teams![t].score += pts
-            game!.teams![t].next += 1
+            // A sudden-death pick doesn't move the team's usual order along.
+            if game!.sd?.picks?[t] == nil { game!.teams![t].next += 1 }
         }
         results = []
         if var sd = game!.sd {
+            // Teams: remember who went, so they can't be picked again until the whole team has.
+            if let t = currentTeamIndex, let members = game!.teams?[t].members {
+                var used = sd.used ?? [:]
+                var list = used[t] ?? []
+                list.append(game!.players[currentPlayerIndex].name)
+                if Set(list).isSuperset(of: members) { list = [] }
+                used[t] = list
+                sd.used = used
+            }
             sd.i += 1
             if sd.i >= sd.order.count {
-                game!.sd = nil; game!.roundOver = true; game!.sdPlayed = true
+                if let order = stillTiedOrder(sd.order) {
+                    // Still tied: go again with whoever's still tied, picking fresh.
+                    sd.order = order
+                    sd.i = 0
+                    sd.picks = nil
+                    sd.round = (sd.round ?? 1) + 1
+                    game!.sd = sd
+                } else {
+                    game!.sd = nil; game!.roundOver = true; game!.sdPlayed = true
+                }
             } else {
                 game!.sd = sd
             }
@@ -562,6 +654,18 @@ final class GameModel {
         game!.sd = SuddenDeath(order: order)
         save()
         showReady()
+    }
+
+    /// After a sudden-death round: the order for another round if the top is still tied, else nil.
+    private func stillTiedOrder(_ order: [Int]) -> [Int]? {
+        guard let g = game else { return nil }
+        if g.mode == .teams {
+            guard let teams = g.teams, teams.count == 2, teams[0].score == teams[1].score else { return nil }
+            return order
+        }
+        let top = order.map { g.players[$0].score }.max() ?? 0
+        let tied = order.filter { g.players[$0].score == top }
+        return tied.count > 1 ? tied : nil
     }
 
     /// Ends the game for good and goes straight back to the home screen (players are kept).

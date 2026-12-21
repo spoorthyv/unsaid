@@ -43,6 +43,12 @@ struct Team: Codable {
 struct SuddenDeath: Codable {
     var order: [Int]
     var i: Int = 0
+    /// Teams mode: who each team picked to go (team index → player name). Optional so older saves still load.
+    var picks: [Int: String]? = nil
+    /// Teams mode: who has already gone in sudden death, per team. Cleared once everyone on the team has gone.
+    var used: [Int: [String]]? = nil
+    /// Which sudden-death round this is (it repeats while still tied).
+    var round: Int? = nil
 }
 
 struct Game: Codable {

@@ -197,6 +197,8 @@ struct GlowBackground: View {
 /// Wraps chips onto new lines.
 nonisolated struct FlowLayout: Layout {
     var spacing: CGFloat = 8
+    /// Center each row instead of lining rows up on the left.
+    var centered = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let maxW = proposal.width ?? .infinity
@@ -212,13 +214,25 @@ nonisolated struct FlowLayout: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0
+        // Break into rows first, so a row can be centered once its width is known.
+        var rows: [[(LayoutSubview, CGSize)]] = [[]]
+        var x: CGFloat = 0
         for s in subviews {
             let sz = s.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
-            if x > 0 && x + sz.width > bounds.width { y += rowH + spacing; x = 0; rowH = 0 }
-            s.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y), proposal: ProposedViewSize(sz))
+            if x > 0 && x + sz.width > bounds.width { rows.append([]); x = 0 }
+            rows[rows.count - 1].append((s, sz))
             x += sz.width + spacing
-            rowH = max(rowH, sz.height)
+        }
+        var y: CGFloat = 0
+        for row in rows {
+            let rowW = row.reduce(0) { $0 + $1.1.width } + spacing * CGFloat(max(0, row.count - 1))
+            var x = centered ? (bounds.width - rowW) / 2 : 0
+            let rowH = row.map(\.1.height).max() ?? 0
+            for (s, sz) in row {
+                s.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y), proposal: ProposedViewSize(sz))
+                x += sz.width + spacing
+            }
+            y += rowH + spacing
         }
     }
 }

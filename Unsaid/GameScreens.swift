@@ -59,27 +59,117 @@ struct ReadyView: View {
             HStack {
                 Text(model.progressText).font(AppFont.inter(15)).foregroundStyle(Palette.sub)
                 Spacer()
-                LinkButton(title: "End game", systemImage: "flag") { model.askEndGame() }
+                LinkButton(title: "End game", systemImage: "flag") { model.cancelCountdown(); model.askEndGame() }
             }
             .padding(.horizontal, 20).padding(.top, 12)
             MiniScores().padding(.top, 12)
             Spacer()
+            if let n = model.countdown {
+                // 3, 2, 1 before the clock starts.
+                VStack(spacing: 0) {
+                    Text("Get ready, \(model.currentPlayer?.name ?? "")")
+                        .font(AppFont.inter(18)).foregroundStyle(Palette.sub)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    Text("\(n)")
+                        .font(AppFont.serif(160)).foregroundStyle(model.currentColor)
+                        .monospacedDigit()
+                        .contentTransition(.numericText(countsDown: true))
+                        .id(n)
+                        .transition(.asymmetric(insertion: .scale(scale: 1.4).combined(with: .opacity),
+                                                removal: .scale(scale: 0.7).combined(with: .opacity)))
+                }
+                .padding(.horizontal, 20)
+                .animation(.spring(duration: 0.4, bounce: 0.2), value: n)
+            } else {
+            if model.needsPick, let team = model.currentTeam {
+                // Sudden death: the team picks who goes before anyone is named.
+                VStack(spacing: 0) {
+                    if model.stillTied {
+                        Text("Still tied! Go again.").font(AppFont.inter(18)).foregroundStyle(Palette.sub)
+                            .padding(.bottom, 10)
+                    }
+                    Text("Who's going for \(team.name)?")
+                        .font(AppFont.serif(44)).foregroundStyle(model.currentColor)
+                        .multilineTextAlignment(.center).minimumScaleFactor(0.6).lineLimit(2)
+                    PlayerPicker(team: team, color: model.currentColor, selected: nil,
+                                 unavailable: model.alreadyWent) { model.pickPlayer($0) }
+                        .padding(.top, 28)
+                }
+            } else {
             // The name's color shows whose team is up.
             VStack(spacing: 0) {
                 Text("Pass the phone to").font(AppFont.inter(18)).foregroundStyle(Palette.sub)
                 Text(model.currentPlayer?.name ?? "")
                     .font(AppFont.serif(72)).foregroundStyle(model.currentColor)
                     .multilineTextAlignment(.center).minimumScaleFactor(0.5).lineLimit(2)
-                    .padding(.top, 10).padding(.bottom, 18)
-                Text("\(model.game?.seconds ?? 0) seconds")
-                    .font(AppFont.inter(15)).foregroundStyle(Palette.sub)
+                    .padding(.top, 10)
+                    .contentTransition(.opacity)
+                    .animation(.snappy, value: model.currentPlayer?.name)
+                if model.canPickPlayer, let team = model.currentTeam {
+                    // Already picked: still tappable to switch.
+                    PlayerPicker(team: team, color: model.currentColor,
+                                 selected: model.currentPlayer?.name,
+                                 unavailable: model.alreadyWent) { model.pickPlayer($0) }
+                        .padding(.top, 28)
+                }
             }
             .padding(.horizontal, 20)
+            }
+            }
             Spacer()
         }
+        .animation(.snappy, value: model.countdown == nil)
+        .animation(.snappy, value: model.needsPick)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Dock { Button("Start turn") { model.startTurn() }.appButton() }
+            Dock {
+                if model.countdown != nil {
+                    Button("Cancel") { model.cancelCountdown() }.appButton(.ghost)
+                } else {
+                    Button("Start turn") { model.beginCountdown() }.appButton()
+                        .disabled(model.needsPick)
+                }
+            }
         }
+        .onDisappear { model.cancelCountdown() }
+    }
+}
+
+/// Sudden death: the team taps who's going up.
+struct PlayerPicker: View {
+    var team: Team
+    var color: Color
+    var selected: String?
+    /// Already went this sudden death; shown but can't be picked.
+    var unavailable: Set<String> = []
+    var pick: (String) -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            if selected != nil {
+                Text("Not them? Tap to switch").font(AppFont.inter(15)).foregroundStyle(Palette.sub)
+            }
+            FlowLayout(spacing: 8, centered: true) {
+                ForEach(team.members, id: \.self) { name in
+                    let on = name == selected
+                    let off = unavailable.contains(name)
+                    Button { pick(name) } label: {
+                        Text(name).lineLimit(1)
+                            .font(AppFont.inter(15, medium: true))
+                            .strikethrough(off)
+                            .foregroundStyle(on ? Palette.onTeam : color)
+                            .padding(.horizontal, 16).padding(.vertical, 9)
+                            .background(on ? color : .clear, in: Capsule())
+                            .overlay(Capsule().strokeBorder(color.opacity(on ? 0 : 0.6)))
+                            .opacity(off ? 0.35 : 1)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(off)
+                    .accessibilityHint(off ? "Already went. Everyone on the team goes once first." : "")
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+        }
+        .animation(.snappy, value: selected)
     }
 }
 
@@ -253,6 +343,8 @@ struct TurnView: View {
                     let fast = abs(dx) > 40 && abs(v.velocity.width) > 500
                     if abs(dx) > width * 0.28 || fast {
                         let dir: CGFloat = dx > 0 ? 1 : -1
+                        // Sound and buzz right as the card is let go, not after it flies off.
+                        model.feedback(dir > 0 ? .correct : .taboo)
                         flying = true
                         withAnimation(.easeIn(duration: 0.18)) {
                             dragX = dir * (width + 80)
@@ -581,7 +673,7 @@ struct GameOverView: View {
                     Button("Play another round") { model.playAnotherRound() }.appButton(tie ? .light : .primary)
                     Button("Finish game") { model.finishGame() }.appButton(.light)
                 } else {
-                    Button("New game, same players") { model.newGameSamePlayers() }.appButton()
+                    Button("Finish game") { model.finishGame() }.appButton()
                 }
             }
         }
