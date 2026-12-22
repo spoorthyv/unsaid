@@ -39,14 +39,19 @@ enum Palette {
     /// Team colors to pick from, all as light and soft as each other. Pink and blue come first:
     /// they're the defaults, and older saves store a team's color as an index into this list.
     /// The rest are spread around the color wheel at the same strength (full brightness, about
-    /// 55% saturation), so no two look alike.
+    /// 50% saturation), spaced by how different they look rather than by hue, so no two look alike.
+    /// Green is a leafy one, a little deeper than full brightness so it stays clear of aqua. Add new ones at the end.
     static let teamColors = [
-        Color(hex: 0xff8ef6), Color(hex: 0x6fd3ff), Color(hex: 0xff738a), Color(hex: 0xffad73),
-        Color(hex: 0xffec73), Color(hex: 0xb9ff73), Color(hex: 0x73ffad), Color(hex: 0xb38bff),
+        Color(hex: 0xff87da), Color(hex: 0x73d5ff), Color(hex: 0xff737d), Color(hex: 0xffaa73),
+        Color(hex: 0xffe873), Color(hex: 0x8ba8ff), Color(hex: 0x73ffe1), Color(hex: 0xc38cff),
+        Color(hex: 0x66d97c),
     ]
-    static let teamColorNames = ["Pink", "Blue", "Red", "Orange", "Yellow", "Lime", "Green", "Violet"]
+    /// The color at an index from a saved game. There used to be ten, and the last one was periwinkle.
+    static func teamColor(_ i: Int) -> Color { teamColors.indices.contains(i) ? teamColors[i] : teamColors[5] }
+    static let teamColorNames = ["Pink", "Blue", "Red", "Orange", "Yellow", "Periwinkle", "Aqua", "Violet",
+                                 "Green"]
     /// The order the team panel shows them in: around the rainbow.
-    static let teamColorOrder = [2, 3, 4, 5, 6, 1, 7, 0]
+    static let teamColorOrder = [2, 3, 4, 8, 6, 1, 5, 7, 0]
     static let onTeam = Color(hex: 0x120d22)
 }
 

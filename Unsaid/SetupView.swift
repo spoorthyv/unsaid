@@ -685,15 +685,15 @@ struct CategoryIdea: Identifiable {
     static let short: [CategoryIdea] = [
         .init(text: "90s movies", color: 0), .init(text: "Famous dogs", color: 4),
         .init(text: "Karaoke songs", color: 7), .init(text: "Snacks", color: 3),
-        .init(text: "Reality TV", color: 1), .init(text: "Dinosaurs", color: 5),
+        .init(text: "Reality TV", color: 1), .init(text: "Dinosaurs", color: 8),
         .init(text: "Summer camp", color: 2), .init(text: "Superheroes", color: 6),
         .init(text: "Board games", color: 0), .init(text: "Pizza toppings", color: 3),
-        .init(text: "Breakup songs", color: 1), .init(text: "Yoga poses", color: 4),
+        .init(text: "Breakup songs", color: 5), .init(text: "Yoga poses", color: 4),
         .init(text: "Halloween", color: 7),
     ]
     static let long: [CategoryIdea] = [
         .init(text: "Cartoon characters, easy enough for kids", color: 1),
-        .init(text: "Things you’d find at Grandma’s house", color: 5),
+        .init(text: "Things you’d find at Grandma’s house", color: 8),
         .init(text: "Foods you eat with your hands", color: 3),
         .init(text: "Things people say in meetings", color: 7),
         .init(text: "Cartoons from the 2000s", color: 4),
@@ -1210,9 +1210,11 @@ struct TeamSheet: View {
                 HStack(spacing: 0) {
                     ForEach(Palette.teamColorOrder, id: \.self) { i in
                         swatch(i, on: i == model.teamColorIndex(team), taken: i == other)
-                        if i != Palette.teamColorOrder.last { Spacer(minLength: 4) }
+                            .frame(maxWidth: .infinity)
                     }
                 }
+                // A little wider than the button, so the first and last circles line up with its edges.
+                .padding(.horizontal, -5)
                 Button("Done") { close() }
                     .appButton(tint: color)
             }
@@ -1228,10 +1230,10 @@ struct TeamSheet: View {
             withAnimation(.snappy(duration: 0.2)) { model.setTeamColor(team, i) }
         } label: {
             Circle().fill(Palette.teamColors[i])
-                .frame(width: 32, height: 32)
+                .frame(width: 29, height: 29)
                 .overlay {
                     if on {
-                        Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Palette.onTeam)
+                        Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Palette.onTeam)
                     } else if taken {
                         // The other team's color: still shown in full, crossed out.
                         Rectangle().fill(Palette.onTeam)
@@ -1243,7 +1245,7 @@ struct TeamSheet: View {
                 // A white ring around the chosen color.
                 .padding(3)
                 .overlay(Circle().strokeBorder(on ? Color.white : .clear, lineWidth: 2))
-                .contentShape(Circle())
+                .contentShape(Rectangle().inset(by: -5))   // easier to hit than it looks
         }
         .buttonStyle(.plain)
         .accessibilityLabel(taken ? "\(Palette.teamColorNames[i]), taken by the other team" : Palette.teamColorNames[i])

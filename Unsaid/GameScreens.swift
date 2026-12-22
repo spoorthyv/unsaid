@@ -205,7 +205,7 @@ struct MiniScores: View {
     }
 
     private func teamPill(_ t: Team, index i: Int, players: [Player]) -> some View {
-        let color = Palette.teamColors[t.colorIndex]
+        let color = Palette.teamColor(t.colorIndex)
         let open = openTeam == i
         return Button {
             withAnimation(.snappy) { openTeam = open ? nil : i }
@@ -656,7 +656,7 @@ struct TeamResults: View {
 
     /// Only the leading team gets its color as the outline (both do in a tie).
     private func tile(_ t: Team, leading: Bool) -> some View {
-        let color = Palette.teamColors[t.colorIndex]
+        let color = Palette.teamColor(t.colorIndex)
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return VStack(spacing: 0) {
             fitted(t.name, AppFont.serifItalic(24), minScale: 0.7).foregroundStyle(color)

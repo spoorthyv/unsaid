@@ -616,7 +616,7 @@ final class GameModel {
     var currentPlayer: Player? { game?.players[currentPlayerIndex] }
 
     var currentColor: Color {
-        currentTeam.map { Palette.teamColors[$0.colorIndex] } ?? soloColor
+        currentTeam.map { Palette.teamColor($0.colorIndex) } ?? soloColor
     }
 
     /// The glow at the top: both teams' colors, or one color when the screen is about one team's turn.
@@ -629,7 +629,7 @@ final class GameModel {
             return [currentColor]
         case .over:
             guard isTeams, let teams = game?.teams else { return [soloColor] }
-            return teams.map { Palette.teamColors[$0.colorIndex] }
+            return teams.map { Palette.teamColor($0.colorIndex) }
         }
     }
 
