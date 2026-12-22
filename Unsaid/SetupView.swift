@@ -612,7 +612,7 @@ struct CategoryIdea: Identifiable {
         .init(text: "Halloween", color: 7),
     ]
     static let long: [CategoryIdea] = [
-        .init(text: "Pixar characters, easy enough for kids", color: 1),
+        .init(text: "Cartoon characters, easy enough for kids", color: 1),
         .init(text: "Things you’d find at Grandma’s house", color: 5),
         .init(text: "Foods you eat with your hands", color: 3),
         .init(text: "Things people say in meetings", color: 7),

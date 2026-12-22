@@ -9,12 +9,12 @@ struct DeckError: LocalizedError {
 /// then streams Claude's answer through, so the loading screen can count words as they arrive.
 enum DeckService {
     /// Where the server runs. The simulator uses the local test server (`npm run local` in server/);
-    /// everything else uses the deployed Worker. Replace the placeholder after `npx wrangler deploy`.
+    /// everything else uses the deployed Worker.
     static var serverURL: URL {
         #if DEBUG && targetEnvironment(simulator)
         URL(string: "http://localhost:8787")!
         #else
-        URL(string: "https://unsaid-api.REPLACE-ME.workers.dev")!
+        URL(string: "https://unsaid-api.unsaid-api.workers.dev")!
         #endif
     }
 

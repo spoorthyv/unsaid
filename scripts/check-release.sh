@@ -15,4 +15,9 @@ for u in $(grep -oE 'https://[^"]+' Unsaid/AppLinks.swift); do
 done
 server=$(grep -oE 'https://[^"]+workers\.dev' Unsaid/DeckService.swift)
 [[ $server == *REPLACE-ME* ]] || { curl -sf --max-time 20 "$server/health" >/dev/null && ok "Server answers" || no "Server isn't answering" }
+# Lists the names of the server's keys, never the keys themselves.
+keys=$(cd server && npx wrangler secret list 2>/dev/null)
+for k in ANTHROPIC_API_KEY APPLE_ISSUER_ID APPLE_KEY_ID APPLE_PRIVATE_KEY; do
+  [[ $keys == *\"$k\"* ]] && ok "$k is on the server" || no "$k isn't on the server (or you're signed out of Cloudflare)"
+done
 exit $bad

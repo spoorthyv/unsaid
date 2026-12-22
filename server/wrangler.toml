@@ -7,7 +7,7 @@ BUNDLE_ID = "com.spoorthyv.unsaid"
 PRODUCT_ID = "com.spoorthyv.unsaid.category"
 MODEL = "claude-opus-5-5"
 
-# Create with:  npx wrangler kv namespace create DECKS   then paste the id it prints here.
+# Where finished cards are saved. Not a secret: it only works with the owner's Cloudflare sign-in.
 [[kv_namespaces]]
 binding = "DECKS"
-id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+id = "06c993691cdc4b10a60c48ccca50200b"
