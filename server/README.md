@@ -8,6 +8,8 @@ A small Cloudflare Worker behind the app's paid **New category** button.
 4. If anyone has already asked for exactly this prompt, the server reuses that deck. It costs nothing and is instant.
 5. Otherwise it asks Claude (Opus 5.5, low effort, structured JSON) for 100 cards and a short title, streams the answer to the app, and saves it.
 
+`POST /v1/restore` takes only the signed purchase and sends back the deck already made for it, or a 404. The app's **Restore Purchases** link uses it. It never calls Claude. A purchase's deck is kept for good; the per-prompt copy lasts 90 days.
+
 The app marks the purchase as used only after it has saved the deck. If a generation fails or is cancelled, the player's next try reuses the same purchase.
 
 **Cost:** about 7¢ of Claude usage per new category on Opus 5.5, and nothing for repeated prompts. Workers and KV free tiers cover the rest at small scale.
@@ -37,7 +39,7 @@ To switch models, change `MODEL` in `wrangler.toml` (for example `claude-sonnet-
 
 ```bash
 cd server
-npm test           # 10 tests with a fake Claude and fake Apple; no network, no keys
+npm test           # 12 tests with a fake Claude and fake Apple; no network, no keys
 npm run local      # serves http://localhost:8787 with a fake Claude and TEST_MODE on
 ```
 

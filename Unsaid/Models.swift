@@ -12,6 +12,8 @@ struct ThemeSet: Codable, Identifiable {
     var builtin: Bool = false
     var createdAt: Date = .now
     var updatedAt: Date = .now
+    /// The App Store purchase that paid for it. nil for General.
+    var purchase: String? = nil
     var id: String { theme.normalizedTheme }
 }
 

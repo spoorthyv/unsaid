@@ -10,6 +10,8 @@ grep -q "REPLACE_WITH" server/wrangler.toml && no "Cloudflare storage id is stil
 grep -rq "CONTACT_EMAIL" docs && no "Contact email is still a placeholder (docs/)" || ok "Contact email is set"
 grep -q "TEST_MODE" server/wrangler.toml && no "TEST_MODE must not be set on the deployed server" || ok "TEST_MODE is off"
 
+[[ $(grep -c 'CODE_SIGN_ENTITLEMENTS = Unsaid.entitlements' Unsaid.xcodeproj/project.pbxproj) == 2 ]] && ok "iCloud saving is on" || no "iCloud saving is off (PUBLISHING.md, step 3)"
+
 for u in $(grep -oE 'https://[^"]+' Unsaid/AppLinks.swift); do
   curl -sfL --max-time 20 -o /dev/null "$u" && ok "$u" || no "$u isn't online"
 done

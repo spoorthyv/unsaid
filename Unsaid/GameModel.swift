@@ -42,6 +42,7 @@ final class GameModel {
 
     // New category (the + button)
     let purchases = Purchases()
+    private let cloud = CloudDecks()
     var showCategorySheet = false
     /// The team whose name and color are being edited in the team panel.
     var editingTeam: Int?
@@ -50,6 +51,9 @@ final class GameModel {
     var categoryPrompt = ""
     var categoryError: String?
     var categoryBusy = false
+    /// What Restore Purchases is doing, shown in place of the link. nil when it hasn't been tapped.
+    var restoreStatus: String?
+    var restoring = false
 
     // MARK: Game state
     var game: Game?
@@ -83,6 +87,8 @@ final class GameModel {
         refreshResume()
         clearIfStale()
         startFresh()
+        syncCloud()
+        cloud.start { [weak self] in self?.syncCloud() }
     }
 
     // MARK: - Fresh start
@@ -180,14 +186,17 @@ final class GameModel {
     }
 
     func askDelete(_ set: ThemeSet) {
-        confirm = ConfirmPrompt(title: "Delete the saved words for “\(set.theme)”?", confirm: "Delete", destructive: true) { [self] in
+        confirm = ConfirmPrompt(title: "Delete the saved words for “\(set.theme)”?",
+                                message: set.purchase != nil && Purchases.canRestore ? "You can get them back with Restore Purchases." : nil,
+                                confirm: "Delete", destructive: true) { [self] in
             library.removeAll { $0.id == set.id }
+            if let p = set.purchase { cloud.delete(p) }
             Store.saveLibrary(library)
             if isSelected(set) { selection = .none }
         }
     }
 
-    private func saveToLibrary(_ theme: String, _ cards: [Card], replace: Bool) {
+    private func saveToLibrary(_ theme: String, _ cards: [Card], replace: Bool, purchase: String? = nil) {
         let k = theme.normalizedTheme
         var set = library.first { $0.theme.normalizedTheme == k } ?? ThemeSet(theme: theme, cards: [])
         if replace { set.cards = [] }
@@ -197,9 +206,29 @@ final class GameModel {
             set.cards.append(c)
         }
         set.updatedAt = .now
+        set.purchase = purchase ?? set.purchase
         library.removeAll { $0.theme.normalizedTheme == k }
         library.append(set)
         Store.saveLibrary(library)
+        if let purchase { cloud.undelete(purchase) }
+        cloud.save(set)
+    }
+
+    /// Makes this phone and iCloud match: brings in categories from other phones (or from before a reinstall),
+    /// drops ones deleted elsewhere, and backs up any that iCloud is missing.
+    private func syncCloud() {
+        var lib = library
+        lib.removeAll { set in set.purchase.map(cloud.wasDeleted) ?? false }
+        for var set in cloud.all() {
+            guard let p = set.purchase, !cloud.wasDeleted(p), !lib.contains(where: { $0.purchase == p }) else { continue }
+            set.theme = uniqueTitle(set.theme, in: lib)
+            lib.append(set)
+        }
+        for set in lib { if let p = set.purchase, !cloud.has(p) { cloud.save(set) } }
+        guard lib.map(\.id) != library.map(\.id) else { return }
+        library = lib
+        Store.saveLibrary(lib)
+        if case .saved(let t) = selection, findSet(t) == nil { clearThemeSelection() }
     }
 
     // MARK: - Players and teams
@@ -385,6 +414,7 @@ final class GameModel {
 
     func openCategorySheet() {
         categoryError = nil
+        if !restoring { restoreStatus = nil }
         showCategorySheet = true
         Task { await purchases.refresh() }
     }
@@ -429,7 +459,7 @@ final class GameModel {
                 }
                 try Task.checkCancellation()
                 let title = uniqueTitle(deck.title)
-                saveToLibrary(title, deck.cards, replace: true)
+                saveToLibrary(title, deck.cards, replace: true, purchase: String(purchase.transaction.id))
                 selection = .saved(title)
                 // Only now is the purchase used up.
                 await purchases.finish(purchase.transaction)
@@ -450,11 +480,66 @@ final class GameModel {
     }
 
     /// "90s Movies", or "90s Movies 2" if that name is already taken.
-    private func uniqueTitle(_ title: String) -> String {
-        guard findSet(title) != nil else { return title }
+    private func uniqueTitle(_ title: String, in sets: [ThemeSet]? = nil) -> String {
+        let taken = Set((sets ?? library).map(\.id))
+        guard taken.contains(title.normalizedTheme) else { return title }
         var n = 2
-        while findSet("\(title) \(n)") != nil { n += 1 }
+        while taken.contains("\(title) \(n)".normalizedTheme) { n += 1 }
         return "\(title) \(n)"
+    }
+
+    // MARK: Restore
+
+    /// Brings back every category this Apple account has bought, for anyone iCloud didn't cover.
+    func restorePurchases() {
+        guard !restoring else { return }
+        restoring = true
+        categoryError = nil
+        restoreStatus = "Restoring…"
+        Task { [self] in
+            do {
+                var r = try await restoreMissing()
+                if r.restored == 0 && r.here == 0 {
+                    // This phone doesn't know of any, so ask Apple again. That may ask the player to sign in.
+                    try await AppStore.sync()
+                    r = try await restoreMissing()
+                }
+                restoreStatus = switch r {
+                case (1, _, _): "Restored 1 category"
+                case (2..., _, _): "Restored \(r.restored) categories"
+                case (_, 1..., _): "Couldn't find those cards. Tap Report a Problem on the home page."
+                case (_, _, 1...): "Your categories are all here"
+                default: "No past purchases found"
+                }
+            } catch StoreKitError.userCancelled {
+                restoreStatus = nil
+            } catch {
+                restoreStatus = nil
+                categoryError = error is URLError ? "Couldn't connect. Check your connection and try again." : error.localizedDescription
+            }
+            restoring = false
+        }
+    }
+
+    /// `lost` counts purchases that were delivered once but that the server no longer has.
+    private func restoreMissing() async throws -> (restored: Int, lost: Int, here: Int) {
+        var restored = 0, lost = 0, here = 0
+        let unused = await purchases.unfinishedIDs()
+        for p in await purchases.history() {
+            let id = String(p.transaction.id)
+            if library.contains(where: { $0.purchase == id }) { here += 1; continue }
+            guard let deck = try await DeckService.restore(transactionJWS: p.jws) else {
+                // Never delivered: it's still waiting to be used, and the button already says "Already Paid".
+                if !unused.contains(p.transaction.id) { lost += 1 }
+                continue
+            }
+            // iCloud may have brought it in while we waited.
+            if library.contains(where: { $0.purchase == id }) { here += 1; continue }
+            saveToLibrary(uniqueTitle(deck.title), deck.cards, replace: true, purchase: id)
+            await purchases.finish(p.transaction)
+            restored += 1
+        }
+        return (restored, lost, here)
     }
 
     func cancelLoading() { generateTask?.cancel() }

@@ -7,6 +7,9 @@
 // 3. Otherwise asks Claude for 100 cards, streaming Claude's events straight back to the app
 //    (the app already understands that format), and saves the deck under the purchase.
 //
+// POST /v1/restore  { "transaction": "..." }  returns the deck already made for a purchase, or 404.
+// It never calls Claude. A purchase's deck is kept for good, so it can always be restored.
+//
 // The app finishes (uses up) the purchase only after it has the deck, so a failed or cancelled
 // generation leaves the purchase unused and the player can try again for free.
 //
@@ -23,7 +26,6 @@ const CARD_COUNT = 100;
 const TABOO_COUNT = 5;
 const MAX_PROMPT = 500;
 const MIN_CARDS = 30; // fewer than this counts as a failed generation
-const TX_TTL = 60 * 60 * 24 * 365; // keep a purchase's deck for a year
 const PROMPT_TTL = 60 * 60 * 24 * 90; // reuse a deck for the same prompt for 90 days
 
 const SCHEMA = {
@@ -220,7 +222,8 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/health") return json(200, { ok: true });
-    if (url.pathname !== "/v1/deck" || request.method !== "POST") return fail(404, "Not found.");
+    const restoring = url.pathname === "/v1/restore";
+    if ((url.pathname !== "/v1/deck" && !restoring) || request.method !== "POST") return fail(404, "Not found.");
 
     let body;
     try {
@@ -229,7 +232,7 @@ export default {
       return fail(400, "Bad request.");
     }
     const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
-    if (!prompt) return fail(400, "Type a word or a prompt first.");
+    if (!prompt && !restoring) return fail(400, "Type a word or a prompt first.");
     if (prompt.length > MAX_PROMPT) return fail(400, `Keep it under ${MAX_PROMPT} characters.`);
 
     let tx;
@@ -242,13 +245,14 @@ export default {
     // Already delivered for this purchase: send the same deck again.
     const txKey = `tx:${tx.transactionId}`;
     const delivered = await env.DECKS.get(txKey, "json");
+    if (restoring) return delivered ? json(200, delivered) : fail(404, "No cards for that purchase.");
     if (delivered) return replay(delivered);
 
     // Someone already asked for exactly this: reuse it (no Claude cost, instant).
     const promptKey = `prompt:${await sha256(normalizePrompt(prompt))}`;
     const cached = await env.DECKS.get(promptKey, "json");
     if (cached) {
-      await env.DECKS.put(txKey, JSON.stringify(cached), { expirationTtl: TX_TTL });
+      await env.DECKS.put(txKey, JSON.stringify(cached));
       return replay(cached);
     }
 
@@ -284,7 +288,7 @@ export default {
       if (stop !== "end_turn") return;
       const deck = cleanDeck(text);
       if (!deck) return;
-      await env.DECKS.put(txKey, JSON.stringify(deck), { expirationTtl: TX_TTL });
+      await env.DECKS.put(txKey, JSON.stringify(deck));
       await env.DECKS.put(promptKey, JSON.stringify(deck), { expirationTtl: PROMPT_TTL });
     })().catch((e) => console.log("save failed", e)));
 

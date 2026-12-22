@@ -687,6 +687,14 @@ struct CategorySheet: View {
                           : "1-time purchase. No subscription. Replay it anytime.")
                     .font(AppFont.inter(12)).foregroundStyle(Palette.quiet)
                     .lineLimit(1).minimumScaleFactor(0.8)
+
+                if Purchases.canRestore {
+                    Button(model.restoreStatus ?? "Restore Purchases") { model.restorePurchases() }
+                        .buttonStyle(.plain)
+                        .font(AppFont.inter(12, medium: true)).foregroundStyle(model.restoreStatus == nil ? color : Palette.quiet)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .disabled(model.restoring || model.categoryBusy)
+                }
             }
             .padding(.horizontal, 20).padding(.bottom, 18)
         }

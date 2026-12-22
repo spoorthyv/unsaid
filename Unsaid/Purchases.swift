@@ -70,6 +70,29 @@ final class Purchases {
         }
     }
 
+    /// Whether this iPhone can look up categories that were already delivered. Apple added that in iOS 18.
+    static var canRestore: Bool {
+        if #available(iOS 18.0, *) { true } else { false }
+    }
+
+    /// Every category this Apple account has bought and not had refunded.
+    func history() async -> [(transaction: Transaction, jws: String)] {
+        var found: [(transaction: Transaction, jws: String)] = []
+        for await result in Transaction.all {
+            if case .verified(let t) = result, t.productID == Self.productID, t.revocationDate == nil {
+                found.append((t, result.jwsRepresentation))
+            }
+        }
+        return found.sorted { $0.transaction.purchaseDate < $1.transaction.purchaseDate }
+    }
+
+    /// Purchases that are paid for but haven't produced a deck yet.
+    func unfinishedIDs() async -> Set<UInt64> {
+        var ids = Set<UInt64>()
+        for await result in Transaction.unfinished { ids.insert(result.unsafePayloadValue.id) }
+        return ids
+    }
+
     /// Uses up the purchase once its deck is safely saved.
     func finish(_ t: Transaction) async {
         await t.finish()

@@ -10,9 +10,9 @@ function envWith(fake, over = {}) {
   };
 }
 
-async function call(env, body) {
+async function call(env, body, path = "/v1/deck") {
   const waits = [];
-  const res = await worker.fetch(new Request("http://x/v1/deck", { method: "POST", body: JSON.stringify(body) }), env, { waitUntil: (p) => waits.push(p) });
+  const res = await worker.fetch(new Request("http://x" + path, { method: "POST", body: JSON.stringify(body) }), env, { waitUntil: (p) => waits.push(p) });
   const text = await res.text();
   await Promise.all(waits);
   return { res, text };
@@ -133,4 +133,28 @@ test("cleanDeck drops duplicates and unusable cards", () => {
   assert.equal(cleanDeck(JSON.stringify(deck)).cards.length, 40);
   assert.equal(cleanDeck(JSON.stringify(fakeDeck(10))), null);
   assert.equal(cleanDeck("not json"), null);
+});
+
+test("restore returns a purchase's cards, never makes new ones, and they're kept for good", async () => {
+  const fake = await startFakeClaude();
+  const env = envWith(fake);
+  const before = await call(env, { transaction: xcodeTransaction() }, "/v1/restore");
+  assert.equal(before.res.status, 404);
+  assert.equal(fake.calls.length, 0);
+  await call(env, { prompt: "90s movies", transaction: xcodeTransaction() });
+  const after = await call(env, { transaction: xcodeTransaction() }, "/v1/restore");
+  assert.equal(after.res.status, 200);
+  assert.equal(JSON.parse(after.text).cards.length, 100);
+  assert.equal(fake.calls.length, 1);
+  assert.equal(env.DECKS.ttl["tx:1000"], undefined);
+  assert.ok(Object.entries(env.DECKS.ttl).some(([k, ttl]) => k.startsWith("prompt:") && ttl > 0));
+  fake.close();
+});
+
+test("restore refuses refunded, fake and other apps' purchases", async () => {
+  const env = envWith(null);
+  await env.DECKS.put("tx:1000", JSON.stringify(fakeDeck()));
+  for (const over of [{ revocationDate: 1 }, { bundleId: "com.other.app" }])
+    assert.equal((await call(env, { transaction: xcodeTransaction(over) }, "/v1/restore")).res.status, 403);
+  assert.equal((await call({ ...env, TEST_MODE: undefined }, { transaction: xcodeTransaction() }, "/v1/restore")).res.status, 403);
 });

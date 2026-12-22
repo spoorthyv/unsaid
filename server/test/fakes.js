@@ -2,9 +2,9 @@
 import http from "node:http";
 
 export class FakeKV {
-  constructor() { this.map = new Map(); }
+  constructor() { this.map = new Map(); this.ttl = {}; }
   async get(k, type) { const v = this.map.get(k); return v == null ? null : type === "json" ? JSON.parse(v) : v; }
-  async put(k, v) { this.map.set(k, v); }
+  async put(k, v, o) { this.map.set(k, v); this.ttl[k] = o?.expirationTtl; }
 }
 
 export function fakeDeck(n = 100, title = "Test Deck") {

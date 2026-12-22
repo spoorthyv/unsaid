@@ -78,14 +78,41 @@ enum DeckService {
         if stopReason == "refusal" {
             throw DeckError(message: "That prompt can't be turned into cards. Try a different one — you won't be charged again.")
         }
-        struct Output: Decodable { let title: String?; let cards: [Card] }
         guard let parsed = try? JSONDecoder().decode(Output.self, from: Data(text.utf8)) else {
             throw DeckError(message: "Your words didn't come through. Try again — you won't be charged again.")
         }
+        let cards = clean(parsed.cards)
+        if cards.count < 10 {
+            throw DeckError(message: "Only \(cards.count) words came back. Try a broader prompt — you won't be charged again.")
+        }
+        let title = parsed.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return Deck(title: title.isEmpty ? String(prompt.prefix(30)) : title, cards: cards)
+    }
 
+    /// The cards already made for a past purchase, or nil if the server has none for it. Never makes new ones.
+    static func restore(transactionJWS: String) async throws -> Deck? {
+        var req = URLRequest(url: serverURL.appending(path: "v1/restore"))
+        req.httpMethod = "POST"
+        req.timeoutInterval = 30
+        req.setValue("application/json", forHTTPHeaderField: "content-type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["transaction": transactionJWS])
+        let (data, response) = try await URLSession.shared.data(for: req)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 404 { return nil }
+        guard status == 200, let parsed = try? JSONDecoder().decode(Output.self, from: data) else {
+            throw DeckError(message: "Couldn't restore your categories right now. Try again in a minute.")
+        }
+        let cards = clean(parsed.cards)
+        return cards.isEmpty ? nil : Deck(title: parsed.title ?? "My Category", cards: cards)
+    }
+
+    private struct Output: Decodable { let title: String?; let cards: [Card] }
+
+    /// Drops repeats and blanks, and tidies the capitals.
+    private static func clean(_ raw: [Card]) -> [Card] {
         var seen = Set<String>()
         var cards: [Card] = []
-        for c in parsed.cards {
+        for c in raw {
             let word = c.word.trimmingCharacters(in: .whitespacesAndNewlines)
             let taboo = c.taboo.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .filter { !$0.isEmpty && $0.lowercased() != word.lowercased() }
@@ -95,10 +122,6 @@ enum DeckService {
             seen.insert(k)
             cards.append(Card(word: word.capitalizingFirst, taboo: taboo.map(\.capitalizingFirst)))
         }
-        if cards.count < 10 {
-            throw DeckError(message: "Only \(cards.count) words came back. Try a broader prompt — you won't be charged again.")
-        }
-        let title = parsed.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return Deck(title: title.isEmpty ? String(prompt.prefix(30)) : title, cards: cards)
+        return cards
     }
 }
