@@ -605,7 +605,8 @@ struct CategorySheet: View {
         return ceil((hint as NSString).size(withAttributes: [.font: font]).width) + 4
     }()
 
-    /// Big for a word or two, smaller as a description grows.
+    /// The largest the text gets: big for a word or two, smaller as a description grows.
+    /// `PromptField` shrinks it further if it still doesn't fit.
     private var textSize: CGFloat {
         switch model.categoryPrompt.count {
         case ...16: Self.hintSize
@@ -675,7 +676,7 @@ struct CategorySheet: View {
 }
 
 /// The big text on the card. A `UITextView`, because SwiftUI's `TextField` keeps its old color and
-/// size while someone is typing. Return closes the keyboard; long text scrolls.
+/// size while someone is typing. Return closes the keyboard. It never scrolls: long text shrinks to fit.
 private struct PromptField: UIViewRepresentable {
     @Binding var text: String
     @Binding var focused: Bool
@@ -683,32 +684,29 @@ private struct PromptField: UIViewRepresentable {
     var color: UIColor
     var centered: Bool
 
-    private static let maxHeight: CGFloat = 170
+    private static let maxHeight: CGFloat = 150
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    func makeUIView(context: Context) -> UITextView {
-        let v = UITextView()
+    func makeUIView(context: Context) -> FittingTextView {
+        let v = FittingTextView()
         v.delegate = context.coordinator
         v.backgroundColor = .clear
-        v.textContainerInset = .zero
-        v.textContainer.lineFragmentPadding = 0
         v.returnKeyType = .done
         v.keyboardAppearance = .dark
-        v.showsVerticalScrollIndicator = false
         v.accessibilityLabel = "Describe your category"
         v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return v
     }
 
-    func updateUIView(_ v: UITextView, context: Context) {
+    func updateUIView(_ v: FittingTextView, context: Context) {
         context.coordinator.parent = self
         // Leave text alone while a keyboard (Japanese, Chinese…) is still composing it.
         if v.markedTextRange == nil {
             if v.text != text { v.text = text }
-            let font = UIFont(name: "InstrumentSerif-Regular", size: size) ?? .systemFont(ofSize: size)
             let align: NSTextAlignment = centered ? .center : .left
-            if v.font != font { v.font = font }
+            v.maxSize = size
+            v.setNeedsLayout()
             if v.textColor != color { v.textColor = color; v.tintColor = color }
             if v.textAlignment != align { v.textAlignment = align }
         }
@@ -720,10 +718,58 @@ private struct PromptField: UIViewRepresentable {
         }
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView v: UITextView, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView v: FittingTextView, context: Context) -> CGSize? {
         guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
-        let height = v.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        return CGSize(width: width, height: min(height, Self.maxHeight))
+        // On a short screen there may be less room than `maxHeight`.
+        let room = min(max(proposal.height ?? Self.maxHeight, 56), Self.maxHeight)
+        return CGSize(width: width, height: v.fit(width: width, height: room).height)
+    }
+
+    /// Uses the largest font, up to `maxSize`, that shows all of its text at once.
+    final class FittingTextView: UITextView {
+        var maxSize: CGFloat = 46
+        /// Measures without disturbing the view someone is typing in.
+        private let ruler = UITextView()
+
+        init() {
+            super.init(frame: .zero, textContainer: nil)
+            for v in [self, ruler] {
+                v.isScrollEnabled = false
+                v.textContainerInset = .zero
+                v.textContainer.lineFragmentPadding = 0
+            }
+        }
+        required init?(coder: NSCoder) { fatalError() }
+
+        private static func font(_ size: CGFloat) -> UIFont {
+            UIFont(name: "InstrumentSerif-Regular", size: size) ?? .systemFont(ofSize: size)
+        }
+
+        func fit(width: CGFloat, height: CGFloat) -> (size: CGFloat, height: CGFloat) {
+            ruler.text = text.isEmpty ? " " : text
+            func measure(_ size: CGFloat) -> CGFloat {
+                ruler.font = Self.font(size)
+                return ceil(ruler.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+            }
+            let full = measure(maxSize)
+            if full <= height + 0.5 { return (maxSize, full) }
+            // Half-point steps between 6 and the largest size.
+            var low = 12, high = Int(maxSize * 2)
+            while high - low > 1 {
+                let mid = (low + high) / 2
+                if measure(CGFloat(mid) / 2) <= height + 0.5 { low = mid } else { high = mid }
+            }
+            let size = CGFloat(low) / 2
+            return (size, min(measure(size), height))
+        }
+
+        override func layoutSubviews() {
+            if bounds.width > 0, markedTextRange == nil {
+                let f = Self.font(fit(width: bounds.width, height: bounds.height).size)
+                if font != f { font = f }
+            }
+            super.layoutSubviews()
+        }
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
