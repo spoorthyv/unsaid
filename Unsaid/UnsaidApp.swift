@@ -25,7 +25,7 @@ struct RootView: View {
         @Bindable var model = model
         ZStack {
             Palette.bg.ignoresSafeArea()
-            GlowBackground(dim: model.screen == .turn)
+            GlowBackground(colors: model.glowColors, dim: model.screen == .turn)
             Group {
                 switch model.screen {
                 case .setup: SetupView()

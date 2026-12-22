@@ -15,8 +15,8 @@
   company's trademarked game name (guideline 5.2.1). That's why this build is called **Unsaid**.
   To use a different name, change `INFOPLIST_KEY_CFBundleDisplayName` in the project's build
   settings, the title in `SetupView.swift`, and the letter on the icon.
-  The in-game button still says "Taboo −1". That's a common word, but you can rename it if you
-  want no overlap at all.
+  The rule covers what's inside the app and your screenshots too, so breaking a rule in the game
+  is called "Busted".
 - **Privacy policy URL.** Required for every app. A short page on your site is enough, for example:
   > Unsaid stores players, scores and word lists only on your device. When you buy a new category,
   > the text you type and your App Store purchase record are sent to our server, which checks the

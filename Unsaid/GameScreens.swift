@@ -253,6 +253,7 @@ struct MiniScores: View {
 struct TurnView: View {
     @Environment(GameModel.self) private var model
     @State private var dragX: CGFloat = 0
+    @State private var dragY: CGFloat = 0
     @State private var cardOpacity: Double = 1
     @State private var cardScale: CGFloat = 1
     @State private var ringOpacity: Double = 0
@@ -309,6 +310,9 @@ struct TurnView: View {
 
     private func cardStack(width: CGFloat) -> some View {
         let canSwipe = model.turnActive && !model.paused && model.card != nil && !flying
+        // Mostly upward is a skip; anything else is left or right.
+        let up = -dragY > abs(dragX)
+        let noSkips = model.skipsLeft == 0
         return ZStack(alignment: .top) {
             CardFace(card: model.card, color: model.currentColor, paused: model.paused)
                 .offset(x: shakeX)
@@ -322,24 +326,57 @@ struct TurnView: View {
                 }
             HStack {
                 stamp("Got It +1", color: Palette.good, angle: -10)
-                    .opacity(dragX > 0 ? min(1, dragX / 90) : 0)
+                    .opacity(dragX > 0 && !up ? min(1, dragX / 90) : 0)
                 Spacer()
-                stamp("Taboo −1", color: Palette.bad, angle: 10)
-                    .opacity(dragX < 0 ? min(1, -dragX / 90) : 0)
+                stamp("Busted −1", color: Palette.bad, angle: 10)
+                    .opacity(dragX < 0 && !up ? min(1, -dragX / 90) : 0)
             }
             .padding(.horizontal, 18).padding(.top, 22)
             .allowsHitTesting(false)
         }
+        // Just inside the top: clear of the word, the timer and the Dynamic Island.
+        .overlay(alignment: .top) {
+            stamp(noSkips ? "No Skips Left" : "Skip", color: .white, angle: 0)
+                .opacity(up ? min(1, -dragY / (noSkips ? 14 : 90)) : 0)
+                .padding(.top, 8)
+                .allowsHitTesting(false)
+        }
         .scaleEffect(cardScale)
         .opacity(cardOpacity)
-        .offset(x: dragX)
+        .offset(x: dragX, y: dragY)
         .rotationEffect(.degrees(dragX / 20))
         .gesture(
             DragGesture(minimumDistance: 8)
-                .onChanged { v in if canSwipe { dragX = v.translation.width } }
+                .onChanged { v in 
+                    guard canSwipe else { return }
+                    dragX = v.translation.width
+                    // Follows the finger up; barely moves down, or up when there are no skips left.
+                    let y = v.translation.height
+                    dragY = y < 0 && !noSkips ? y : max(-24, min(24, y * 0.15))
+                }
                 .onEnded { v in
-                    guard canSwipe else { withAnimation(.easeOut(duration: 0.2)) { dragX = 0 }; return }
-                    let dx = v.translation.width
+                    guard canSwipe else { withAnimation(.easeOut(duration: 0.2)) { dragX = 0; dragY = 0 }; return }
+                    let dx = v.translation.width, dy = v.translation.height
+                    if -dy > abs(dx) {
+                        guard !noSkips, -dy > 110 || (-dy > 40 && v.velocity.height < -500) else {
+                            withAnimation(.easeOut(duration: 0.2)) { dragX = 0; dragY = 0 }
+                            return
+                        }
+                        model.feedback(.skip)
+                        flying = true
+                        withAnimation(.easeIn(duration: 0.18)) {
+                            dragY = -700
+                            cardOpacity = 0
+                        }
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(180))
+                            dragX = 0
+                            dragY = 0
+                            flying = false
+                            model.mark(.skip, swiped: true)
+                        }
+                        return
+                    }
                     let fast = abs(dx) > 40 && abs(v.velocity.width) > 500
                     if abs(dx) > width * 0.28 || fast {
                         let dir: CGFloat = dx > 0 ? 1 : -1
@@ -353,16 +390,17 @@ struct TurnView: View {
                         Task {
                             try? await Task.sleep(for: .milliseconds(180))
                             dragX = 0
+                            dragY = 0
                             flying = false
                             model.mark(dir > 0 ? .correct : .taboo, swiped: true)
                         }
                     } else {
-                        withAnimation(.easeOut(duration: 0.2)) { dragX = 0 }
+                        withAnimation(.easeOut(duration: 0.2)) { dragX = 0; dragY = 0 }
                     }
                 }
         )
         .accessibilityElement(children: .combine)
-        .accessibilityHint("Swipe right if your team got it, left if you said a taboo word")
+        .accessibilityHint("Swipe right if your team got it, left if you said a forbidden word, up to skip")
     }
 
     private func stamp(_ text: String, color: Color, angle: Double) -> some View {
@@ -377,7 +415,7 @@ struct TurnView: View {
 
     private var actions: some View {
         HStack(spacing: 10) {
-            PressButton(title: "Taboo", detail: "−1", kind: .red) { model.mark(.taboo) }
+            PressButton(title: "Busted", detail: "−1", kind: .red) { model.mark(.taboo) }
             PressButton(title: "Skip", detail: model.skipsLeft.map { "\($0) left" }, kind: .grey) { model.mark(.skip) }
                 .opacity(model.skipsLeft == 0 ? 0.35 : 1)
                 .disabled(model.skipsLeft == 0)
@@ -561,7 +599,7 @@ struct SummaryView: View {
             HStack(spacing: 12) {
                 Text(r.card.word).font(AppFont.inter(17, medium: true)).multilineTextAlignment(.leading)
                 Spacer()
-                // Got it / Taboo: a filled pill. Skipped: an outline only.
+                // Got it / Busted: a filled pill. Skipped: an outline only.
                 Text(r.result.label)
                     .font(AppFont.inter(12, medium: true))
                     .foregroundStyle(tint == nil ? badge : (r.result == .correct ? Color(hex: 0x06251a) : Color(hex: 0x2e0a06)))

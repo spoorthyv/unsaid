@@ -151,6 +151,21 @@ extension View {
                 .overlay(shape.strokeBorder(border ?? Color.white.opacity(0.18), lineWidth: 1))
         }
     }
+
+    /// Dark glass with the glow's color showing in it. Glass adds a gray haze that hides a glow this faint,
+    /// so a dark layer cuts the haze and a little of the same color is laid back over it.
+    @ViewBuilder func colorGlass(cornerRadius: CGFloat, colors: [Color]) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let tinted = self
+            .background(LinearGradient(colors: GlowBackground.blend(colors).map { $0.opacity(0.13) },
+                                       startPoint: .leading, endPoint: .trailing), in: shape)
+            .background(.black.opacity(0.5), in: shape)
+        if #available(iOS 26.0, *) {
+            tinted.glassEffect(.clear, in: shape)
+        } else {
+            tinted.overlay(shape.strokeBorder(Palette.controlBorder))
+        }
+    }
 }
 
 struct Dock<Content: View>: View {
@@ -202,16 +217,98 @@ struct FieldLabel: View {
     }
 }
 
-/// Soft glow at the top of every screen.
+/// Soft glow at the top of every screen, in the colors of whoever the screen is about: both teams'
+/// colors side by side, blending in the middle, or a single color in the center. It leans
+/// a little as the phone tilts, and is still otherwise.
 struct GlowBackground: View {
+    /// One color, or two from left to right.
+    var colors: [Color]
     var dim: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var tilt = Tilt()
+
     var body: some View {
-        RadialGradient(colors: [Color.white.opacity(0.13), Color.white.opacity(0.04), .clear],
-                       center: .init(x: 0.5, y: -0.05), startRadius: 0, endRadius: 320)
-            .opacity(dim ? 0.45 : 1)
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-            .animation(.easeInOut(duration: 0.4), value: dim)
+        let two = colors.count > 1
+        let left = HSB(colors.first ?? .white), right = HSB(colors.last ?? .white)
+        GeometryReader { geo in
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { timeline in
+                let lean = reduceMotion ? .zero : tilt.sample(at: timeline.date)
+                // Always three glows, so going from two colors to one slides them together.
+                ZStack {
+                    glow(left.color(saturation: 1.25), x: two ? 0.08 : 0.3, strength: two ? 0.25 : 0.1, in: geo.size)
+                        .modifier(Lean(lean: lean, reach: 1))
+                    glow(right.color(saturation: 1.25), x: two ? 0.92 : 0.7, strength: two ? 0.25 : 0.1, in: geo.size)
+                        .modifier(Lean(lean: lean, reach: 1))
+                    // Two colors laid over each other average out to gray, so the middle gets
+                    // a color of its own: the one halfway between them on the color wheel.
+                    glow(left.halfway(to: right).color(saturation: 1.5), x: 0.5, strength: two ? 0.17 : 0.1, in: geo.size)
+                        .modifier(Lean(lean: lean, reach: 0.5))
+                }
+            }
+        }
+        .opacity(dim ? 0.45 : 1)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .animation(.easeInOut(duration: 0.4), value: dim)
+        // The sensor only runs while the app is on screen.
+        .onChange(of: scenePhase == .active && !reduceMotion, initial: true) { _, on in
+            if on { tilt.start() } else { tilt.stop() }
+        }
+    }
+
+    /// The glow's colors from left to right, with its middle color between them.
+    static func blend(_ colors: [Color]) -> [Color] {
+        let l = HSB(colors.first ?? .white), r = HSB(colors.last ?? .white)
+        return [l.color(saturation: 1.25), l.halfway(to: r).color(saturation: 1.5), r.color(saturation: 1.25)]
+    }
+
+    private func glow(_ color: Color, x: CGFloat, strength: Double, in size: CGSize) -> some View {
+        let radius: CGFloat = 320
+        return RadialGradient(colors: [color.opacity(strength), color.opacity(strength * 0.35), color.opacity(0)],
+                              center: .center, startRadius: 0, endRadius: radius)
+            .frame(width: radius * 2, height: radius * 2)
+            .position(x: size.width * x, y: size.height * -0.05)
+            .animation(.easeInOut(duration: 0.5), value: colors)
+    }
+
+    /// Slides a glow with the phone.
+    private struct Lean: ViewModifier {
+        var lean: CGSize
+        /// How much it follows the phone. Different amounts make the glows feel layered.
+        var reach: Double
+
+        func body(content: Content) -> some View {
+            content
+                .offset(x: lean.width * 80 * reach, y: 14 + lean.height * 50 * reach)
+                // Adds light instead of covering what's underneath.
+                .blendMode(.plusLighter)
+        }
+    }
+
+    private struct HSB {
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 1
+
+        init(_ color: Color) {
+            var a: CGFloat = 1
+            UIColor(color).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        }
+
+        /// The color halfway around the shorter side of the color wheel.
+        func halfway(to o: HSB) -> HSB {
+            var d = o.h - h
+            if d > 0.5 { d -= 1 } else if d < -0.5 { d += 1 }
+            var m = self
+            m.h = (h + d / 2 + 1).truncatingRemainder(dividingBy: 1)
+            m.s = (s + o.s) / 2
+            m.b = (b + o.b) / 2
+            return m
+        }
+
+        func color(saturation k: CGFloat) -> Color {
+            Color(hue: h, saturation: min(1, s * k), brightness: b)
+        }
     }
 }
 

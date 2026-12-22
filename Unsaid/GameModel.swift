@@ -82,12 +82,15 @@ final class GameModel {
         clearThemeSelection()
         refreshResume()
         clearIfStale()
+        randomizeTeamColors()
     }
 
     // MARK: - Fresh start after a long break
 
     /// How long the app can go unused before this group's details are cleared.
     static let staleAfter: TimeInterval = 6 * 60 * 60
+    /// How long away counts as opening the app again, so a quick trip to another app doesn't change the colors.
+    static let reopenAfter: TimeInterval = 10 * 60
 
     /// Marks the app as in use right now.
     func touch() { Store.lastActive = .now }
@@ -97,7 +100,10 @@ final class GameModel {
     /// cleared. Turn length, skips, Teams or Individuals, and the category all stay.
     func clearIfStale() {
         defer { touch() }
-        guard let last = Store.lastActive, Date.now.timeIntervalSince(last) > Self.staleAfter else { return }
+        guard let last = Store.lastActive else { return }
+        let away = Date.now.timeIntervalSince(last)
+        if away > Self.reopenAfter, screen == .setup, editingTeam == nil { randomizeTeamColors() }
+        guard away > Self.staleAfter else { return }
 
         // Stop anything mid-turn.
         countdownTask?.cancel(); countdownTask = nil
@@ -118,6 +124,7 @@ final class GameModel {
         fresh.skips = setup.skips
         fresh.mode = setup.mode
         setup = fresh
+        randomizeTeamColors()
         // A paid category still being written keeps its loading screen; it lands on the home page itself.
         if screen != .loading { screen = .setup }
     }
@@ -208,22 +215,41 @@ final class GameModel {
 
     func moveToOtherTeam(_ name: String) { setup.team[name] = 1 - teamOf(name) }
 
-    /// Clears every name from both teams.
-    /// Clears every name from both teams and sets the team names and colors back to the defaults.
+    /// Clears every name from both teams and the team names. Colors picked by hand are swapped for a new pair.
     func resetTeams() {
         setup.players = []
         setup.team = [:]
         setup.teamNames = SetupState().teamNames
-        setup.teamColors = nil
+        if setup.colorsPicked == true {
+            setup.colorsPicked = nil
+            randomizeTeamColors()
+        }
     }
 
-    /// True once there's anything for Reset to undo: a player, a renamed team or a changed color.
+    /// Gives the teams a new pair of colors, different from the last pair. Leaves them alone if someone
+    /// picked a color by hand, or if an unfinished game is using them.
+    func randomizeTeamColors() {
+        guard setup.colorsPicked != true, game == nil, resumeGame == nil else { return }
+        let order = Palette.teamColorOrder
+        let now = Set([teamColorIndex(0), teamColorIndex(1)])
+        var pairs: [[Int]] = []
+        for a in order.indices {
+            for b in order.indices {
+                // Neighbors around the rainbow, like red and orange, are too alike to tell teams apart.
+                let gap = abs(a - b)
+                if min(gap, order.count - gap) >= 2, Set([order[a], order[b]]) != now { pairs.append([order[a], order[b]]) }
+            }
+        }
+        setup.teamColors = pairs.randomElement()
+    }
+
+    /// True once there's anything for Reset to undo: a player, a renamed team or a color picked by hand.
     var teamsChanged: Bool {
         !setup.players.isEmpty || setup.teamNames != SetupState().teamNames
-            || teamColorIndex(0) != 0 || teamColorIndex(1) != 1
+            || setup.colorsPicked == true
     }
 
-    /// Team t's color, as an index into Palette.teamColors (pink and blue unless changed).
+    /// Team t's color, as an index into Palette.teamColors (pink and blue if none are saved).
     func teamColorIndex(_ t: Int) -> Int {
         let i = setup.teamColors?[safe: t] ?? t
         return Palette.teamColors.indices.contains(i) ? i : t
@@ -235,6 +261,7 @@ final class GameModel {
         var c = [teamColorIndex(0), teamColorIndex(1)]
         c[t] = i
         setup.teamColors = c
+        setup.colorsPicked = true
     }
 
     func shuffleTeams() {
@@ -436,6 +463,20 @@ final class GameModel {
         currentTeam.map { Palette.teamColors[$0.colorIndex] } ?? Palette.gold
     }
 
+    /// The glow at the top: both teams' colors, or one color when the screen is about one team's turn.
+    /// Individuals get gold.
+    var glowColors: [Color] {
+        switch screen {
+        case .setup, .loading:
+            return setup.mode == .teams ? [teamColor(0), teamColor(1)] : [Palette.gold]
+        case .ready, .turn, .summary:
+            return [currentColor]
+        case .over:
+            guard isTeams, let teams = game?.teams else { return [Palette.gold] }
+            return teams.map { Palette.teamColors[$0.colorIndex] }
+        }
+    }
+
     var progressText: String {
         guard let g = game else { return "" }
         if let sd = g.sd {
@@ -598,7 +639,7 @@ final class GameModel {
         guard let i = results.firstIndex(where: { $0.id == id }) else { return }
         let prev = results[i].result
         var next = prev.next
-        // Out of skips: tapping past Taboo goes straight back to Got it.
+        // Out of skips: tapping past Busted goes straight back to Got it.
         if next == .skip, skipsLeft == 0 { next = next.next }
         results[i].result = next
         // Keep the deck consistent: skipped words live at the bottom of the pile, others are used up.

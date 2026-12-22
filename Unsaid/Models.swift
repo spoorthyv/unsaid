@@ -27,6 +27,8 @@ struct SetupState: Codable {
     var teamNames: [String] = ["Team 1", "Team 2"]
     /// Each team's color, as an index into Palette.teamColors. Optional so older saves still load.
     var teamColors: [Int]? = nil
+    /// True once someone picks a color by hand. Until then the app picks a new pair each time it's opened.
+    var colorsPicked: Bool? = nil
 }
 
 struct Player: Codable {
@@ -89,7 +91,7 @@ enum Outcome: String, Codable {
         switch self { case .correct: .taboo; case .taboo: .skip; case .skip: .correct }
     }
     var label: String {
-        switch self { case .correct: "+1 Got It"; case .taboo: "−1 Taboo"; case .skip: "Skipped" }
+        switch self { case .correct: "+1 Got It"; case .taboo: "−1 Busted"; case .skip: "Skipped" }
     }
     var points: Int {
         switch self { case .correct: 1; case .taboo: -1; case .skip: 0 }

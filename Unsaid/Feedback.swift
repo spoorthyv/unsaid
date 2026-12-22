@@ -27,7 +27,7 @@ final class Sound {
 
     /// Got it: a quick rising two-note chime.
     func correct() { play("correct") }
-    /// Taboo: a low falling buzz.
+    /// Busted: a low falling buzz.
     func wrong() { play("wrong") }
 
     /// Builds the right/wrong sounds ahead of time (call when a turn is about to start).
