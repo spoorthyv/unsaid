@@ -20,6 +20,8 @@ struct SetupView: View {
     /// How much of the page is visible at once, above the home bar and any saved game.
     @State private var pageHeight: CGFloat = 0
     @Namespace private var namePills
+    /// The gap between the Teams/Individuals picker's edge and its white part.
+    private static let pickerInset: CGFloat = 6
 
     private var teams: Bool { model.setup.mode == .teams }
     /// Reset shows once there's anything to reset; Shuffle teams needs at least 2 players.
@@ -29,7 +31,7 @@ struct SetupView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
-                modePicker.padding(.top, 16)
+                modePicker.padding(.top, 18)
 
                 // The Teams/Individuals picker above says what this is, so no header.
                 Group { if teams { teamsGrid } else { soloBox } }
@@ -56,6 +58,8 @@ struct SetupView: View {
                             }
                         }
                     }
+                    // In line with the white part of the Teams/Individuals picker.
+                    .padding(.horizontal, Self.pickerInset)
                     // 6 + the buttons' own 6 = 12 under the team boxes.
                     .padding(.top, 6)
                 }
@@ -83,16 +87,6 @@ struct SetupView: View {
                 .appButton()
                 .disabled(!model.startReady && !hasDraft)
                 .padding(.top, 32)
-
-                // Holds the links at the bottom of the screen. Shrinks to 18 once the page is long enough to scroll,
-                // so they follow the button instead.
-                Spacer(minLength: 18)
-                HStack(spacing: 20) {
-                    Link("Privacy Policy", destination: AppLinks.privacy)
-                    Link("Report a Problem", destination: AppLinks.support)
-                }
-                .font(AppFont.inter(13)).foregroundStyle(Palette.quiet)
-                .frame(maxWidth: .infinity)
             }
             // One smooth spring for names coming and going. On the whole page, so everything under the
             // boxes moves along with them.
@@ -100,8 +94,8 @@ struct SetupView: View {
             .animation(.spring(duration: 0.35, bounce: 0.12), value: model.setup.team)
             .padding(.horizontal, 20)
             .padding(.top, 12)
-            // Close to the home bar, with more room above a saved game's panel.
-            .padding(.bottom, model.resumeGame == nil ? 8 : 20)
+            .padding(.bottom, 20)
+            // At least a full screen, so tapping the empty part under the button counts too.
             .frame(minHeight: pageHeight, alignment: .top)
             // Tap anywhere that isn't a control to put the keyboard away.
             .contentShape(Rectangle())
@@ -224,9 +218,29 @@ struct SetupView: View {
             CardsMark().frame(width: 34, height: 36)
             Text("Unsaid").font(AppFont.serifItalic(40))
         }
-        .padding(.top, 12)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
+        .padding(.top, 16)
+        // Up past the page's own 12, so the dots sit right under the status bar.
+        .overlay(alignment: .topTrailing) { moreMenu.offset(y: -12) }
+    }
+
+    /// Things you rarely need, out of the way in the top corner.
+    private var moreMenu: some View {
+        Menu {
+            Link(destination: AppLinks.support) { Label("Report a Problem", systemImage: "exclamationmark.bubble") }
+            Link(destination: AppLinks.privacy) { Label("Privacy Policy", systemImage: "hand.raised") }
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Palette.quiet)
+                .padding(.top, 8)
+                .frame(width: 44, height: 44, alignment: .topTrailing)
+                .contentShape(Rectangle())
+        }
+        .menuOrder(.fixed)
+        .buttonStyle(.plain)
+        .accessibilityLabel("More")
+        .padding(.trailing, Self.pickerInset)
     }
 
     private func resumeRow(_ g: Game) -> some View {
@@ -258,7 +272,7 @@ struct SetupView: View {
             modeButton(.teams, "Teams", "person.2")
             modeButton(.solo, "Individuals", "person")
         }
-        .padding(6)
+        .padding(Self.pickerInset)
         .colorGlass(cornerRadius: 16, colors: model.glowColors)
     }
 

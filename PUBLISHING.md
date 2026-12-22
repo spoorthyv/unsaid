@@ -59,7 +59,7 @@ Set a monthly spending limit in the Claude Console.
    > The built-in General category plays without an account. The + button sells an optional $0.99
    > consumable that makes a 100-card category from the player's description, using Anthropic's Claude.
    > Before the first one, the app says what is sent and to whom, and asks permission. Claude declines
-   > unsafe requests. Players can report a card with "Report a Problem" at the bottom of the home page.
+   > unsafe requests. Players can report a card with "Report a Problem" in the ••• menu at the top of the home page.
 7. **Add for Review → Submit.**
 
 ## The name
