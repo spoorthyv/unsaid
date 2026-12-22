@@ -1,44 +1,66 @@
-# Getting Unsaid onto your phone and the App Store
+# Getting Unsaid onto the App Store
 
-## 1. Run it on your iPhone
+Do these in order. Start step 1 first: Apple can take a day or more to approve it.
+Run `scripts/check-release.sh` any time to see what's still missing.
 
-1. Open `Unsaid.xcodeproj` in Xcode.
-2. Plug in your iPhone, or pick it from the device menu at the top of the window.
-   - On the phone, turn on **Settings → Privacy & Security → Developer Mode** the first time.
-3. Press **Run** (⌘R). Signing is set to Automatic with your team (`986NK4AQA9`).
+## 1. Apple account and money
 
-## 2. Before you submit
+1. **Apple Developer Program:** developer.apple.com/programs, $99 a year. Needed to upload anything.
+2. **Paid Apps agreement:** App Store Connect → **Business** → accept it and add banking and tax info.
+   The $0.99 purchase doesn't work, even in TestFlight, until this is done.
+3. **Small Business Program:** developer.apple.com/app-store/small-business-program. Apple takes 15% instead of 30%.
 
-- **Apple Developer Program.** Uploading to the App Store needs a paid membership
-  ($99/year) at developer.apple.com/programs. A free account can only run the app on your own phone.
-- **The name.** "Taboo" is a Hasbro trademark, and App Review rejects apps that use another
-  company's trademarked game name (guideline 5.2.1). That's why this build is called **Unsaid**.
-  To use a different name, change `INFOPLIST_KEY_CFBundleDisplayName` in the project's build
-  settings, the title in `SetupView.swift`, and the letter on the icon.
-  The rule covers what's inside the app and your screenshots too, so breaking a rule in the game
-  is called "Busted".
-- **Privacy policy URL.** Required for every app. A short page on your site is enough, for example:
-  > Unsaid stores players, scores and word lists only on your device. When you buy a new category,
-  > the text you type and your App Store purchase record are sent to our server, which checks the
-  > purchase with Apple and asks Anthropic's Claude to write the cards. We keep the cards so we can
-  > send them again if the download fails. We don't collect your name, contact details or anything
-  > that identifies you, and nothing is used for tracking or advertising.
-- **App Privacy answers** (in App Store Connect): **User Content → Other User Content** (the
-  category text), used for **App Functionality**, **not linked** to the user, **not used for tracking**.
-  Also **Purchases → Purchase History**, same answers. Everything else: not collected.
+## 2. Web pages
 
-## The paid "New category" ($0.99)
+The privacy policy and support page are in `docs/`. The app links to both, and Apple requires them.
 
-1. **Paid Apps agreement.** App Store Connect → **Business** → accept the Paid Apps agreement and
-   add banking and tax info. In-app purchases don't work, even in TestFlight, until this is done.
-2. **Small Business Program.** Apply at developer.apple.com/app-store/small-business-program
-   so Apple takes 15% instead of 30%.
-3. **Create the product.** Your app → **Monetization → In-App Purchases → +** → **Consumable**,
-   product ID `com.spoorthyv.unsaid.category`, reference name "Custom Category", price $0.99.
-   Add a display name ("Custom Category"), a description ("100 cards for a category you describe"),
-   and the review screenshot (the New category panel).
-4. **Deploy the server** and put its URL in the app: see [server/README.md](server/README.md).
-5. **Test on TestFlight** with a Sandbox tester (Users and Access → Sandbox). Sandbox purchases are free.
+1. Read the policy through: it's a promise about what the app does. The support address is in both pages.
+2. On GitHub, turn on **Settings → Pages → Deploy from a branch → main, /docs**. They should appear at
+   `https://www.spoorthyv.com/unsaid/privacy.html` and `.../support.html`.
+   If the addresses differ, change `Unsaid/AppLinks.swift`.
+
+## 3. The app and its purchase, in App Store Connect
+
+1. **Apps → + → New App:** iOS, bundle ID `com.spoorthyv.unsaid`, SKU `unsaid-1`.
+   Category: **Games → Word**, second category Family or Trivia.
+2. **Monetization → In-App Purchases → + → Consumable:** product ID `com.spoorthyv.unsaid.category`,
+   reference name and display name "Custom Category", price $0.99, description "100 cards for a category
+   you describe", review screenshot `screenshots/4-make-a-category.jpg`.
+
+## 4. The server
+
+Follow [server/README.md](server/README.md). It needs a Cloudflare account, a Claude API key with credits,
+and an In-App Purchase key from App Store Connect. Then put its address in `Unsaid/DeckService.swift`.
+Set a monthly spending limit in the Claude Console.
+
+## 5. Upload and test
+
+1. `scripts/check-release.sh` should show all ticks.
+2. In Xcode: **Any iOS Device (arm64)** → **Product → Archive** → **Distribute App → App Store Connect → Upload**.
+   Raise `CURRENT_PROJECT_VERSION` for every new upload, and `MARKETING_VERSION` for each public release.
+3. Install it from **TestFlight**. Play a full game and make a category (TestFlight purchases are free).
+   This is the first time the real server, real Claude and Apple's purchase check all run together.
+
+## 6. Submit
+
+1. **Screenshots:** the five in `screenshots/`, 1320 × 2868 (the 6.9" size). From April 2027, Apple also
+   wants iPhone Duo screenshots for apps built with the iOS 27.1 SDK or later.
+2. **Privacy policy URL** and **Support URL:** the two pages from step 2.
+3. **App Privacy:** **User Content → Other User Content** and **Purchases → Purchase History**. For both:
+   App Functionality, not linked to the user, not used for tracking. Everything else: not collected.
+4. **Age rating:** answer the questionnaire, including anything it asks about AI-made content.
+5. **Attach the in-app purchase** to this version, so it's reviewed with the app.
+6. **Review notes:**
+   > The built-in General category plays without an account. The + button sells an optional $0.99
+   > consumable that makes a 100-card category from the player's description, using Anthropic's Claude.
+   > Before the first one, the app says what is sent and to whom, and asks permission. Claude declines
+   > unsafe requests. Players can report a card with "Report a Problem" at the bottom of the home page.
+7. **Add for Review → Submit.**
+
+## The name
+
+"Taboo" is a Hasbro trademark, and Apple rejects apps that use another company's game name (guideline 5.2.1).
+Keep it out of the app, the listing and the screenshots. Breaking a rule in the game is called "Busted".
 
 ## Store listing (ready to paste)
 
@@ -67,37 +89,13 @@ subtitle (Apple counts those automatically), plurals, and "app".
 > • 30, 60, 90 or 120 second turns, with countdown beeps
 > • Fix mistakes after each turn, play extra rounds, and settle ties with sudden death
 > • 100 built-in cards to start, no account needed
-> • Make a deck on anything you can describe (your favorite show, a sport, Pixar movies easy enough for kids) for $0.99
+> • Make a deck on anything you can describe (your favorite show, a sport, famous dogs) for $0.99
 >
 > Your players, scores and decks stay on your phone.
 
-## 3. Create the app in App Store Connect
+## Running it on your iPhone
 
-1. appstoreconnect.apple.com → **Apps → +** → New App.
-2. Platform iOS, name (must be unique on the store), language, bundle ID `com.spoorthyv.unsaid`
-   (register it first under Certificates, IDs & Profiles if it isn't listed), and an SKU such as `unsaid-1`.
-3. Category: **Games → Word** (secondary: Family or Trivia).
-
-## 4. Upload a build
-
-In Xcode: choose **Any iOS Device (arm64)** as the destination → **Product → Archive** →
-in the Organizer, **Distribute App → App Store Connect → Upload**. Xcode creates the
-distribution certificate and profile for you.
-
-Bump `CURRENT_PROJECT_VERSION` (build number) for every new upload, and `MARKETING_VERSION`
-for each public release.
-
-## 5. TestFlight, then review
-
-1. The build shows up under **TestFlight** after processing (about 10–30 min). Install it with the
-   TestFlight app and play a full game on a real phone.
-2. On the app's version page, add:
-   - **Screenshots:** iPhone 6.9" (1320×2868). Take them in the iPhone 17 Pro Max / 18 Pro Max
-     simulator with ⌘S.
-   - Description, keywords, support URL, privacy policy URL, age rating questionnaire (no objectionable content).
-   - **Review notes:** "The built-in General category plays without any account. The + button sells
-     an optional $0.99 consumable that generates a new 100-card category from the player's prompt
-     using Anthropic's Claude. Each purchase makes one category."
-   - Attach the in-app purchase to this version (under **In-App Purchases and Subscriptions**) so
-     it's reviewed with the build.
-3. **Add for Review → Submit.** Reviews usually take a day or two.
+1. Open `Unsaid.xcodeproj` in Xcode.
+2. Plug in your iPhone, or pick it from the device menu at the top of the window.
+   - On the phone, turn on **Settings → Privacy & Security → Developer Mode** the first time.
+3. Press **Run** (⌘R). Signing is set to Automatic with your team (`986NK4AQA9`).

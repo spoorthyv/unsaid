@@ -393,6 +393,16 @@ final class GameModel {
     func createCategory() {
         let prompt = categoryPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty, !categoryBusy else { return }
+        // Apple requires a clear yes before anything the player types goes to an outside AI.
+        guard Store.allowsAI else {
+            confirm = ConfirmPrompt(title: "Send your description to Claude?",
+                                    message: "Your cards are written by Claude, an AI made by Anthropic. What you type is sent to our server and to Anthropic, so leave out anything private.",
+                                    confirm: "Allow") { [self] in
+                Store.allowsAI = true
+                createCategory()
+            }
+            return
+        }
         categoryError = nil
         categoryBusy = true
         Task { [self] in

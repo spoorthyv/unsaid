@@ -76,6 +76,14 @@ struct SetupView: View {
                 .appButton()
                 .disabled(!model.startReady && !hasDraft)
                 .padding(.top, 32)
+
+                HStack(spacing: 20) {
+                    Link("Privacy Policy", destination: AppLinks.privacy)
+                    Link("Report a Problem", destination: AppLinks.support)
+                }
+                .font(AppFont.inter(13)).foregroundStyle(Palette.quiet)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 18)
             }
             // One smooth spring for names coming and going. On the whole page, so everything under the
             // boxes moves along with them.

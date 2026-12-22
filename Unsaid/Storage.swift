@@ -59,6 +59,11 @@ enum Store {
         get { defaults.object(forKey: "unsaid.lastActive") as? Date }
         set { defaults.set(newValue, forKey: "unsaid.lastActive") }
     }
+    /// Whether the player has agreed to send category descriptions to Claude. Asked once.
+    static var allowsAI: Bool {
+        get { defaults.bool(forKey: "unsaid.allowsAI") }
+        set { defaults.set(newValue, forKey: "unsaid.allowsAI") }
+    }
     static func saveGame(_ g: Game?) {
         if let g { save(g, gameKey) } else { defaults.removeObject(forKey: gameKey) }
     }
