@@ -6,12 +6,12 @@ without using any of the five forbidden words before the timer runs out.
 - Teams or individual play, 30–120 second turns
 - Swipe right for "Got it", left for a slip-up, or use the buttons
 - Undo, pause, fix results after each turn, extra rounds and sudden death
-- 100 built-in cards; new categories from any word or prompt, written by Claude, for $0.99 each (in-app purchase)
+- 100 built-in cards; new categories from any word or prompt, written by Claude, for $0.95 each (in-app purchase)
 
 ## Run it
 
 Open `Unsaid.xcodeproj` in Xcode (iOS 17 or later) and press Run. The shared scheme uses
-`Unsaid.storekit`, Xcode's free test store, for the $0.99 purchase.
+`Unsaid.storekit`, Xcode's free test store, for the $0.95 purchase.
 
 New categories come from the small server in [server/](server/README.md). Run `npm run local` there
 for a local test server with a fake Claude.

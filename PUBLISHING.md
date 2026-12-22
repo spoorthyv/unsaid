@@ -7,7 +7,7 @@ Run `scripts/check-release.sh` any time to see what's still missing.
 
 1. **Apple Developer Program:** developer.apple.com/programs, $99 a year. Needed to upload anything.
 2. **Paid Apps agreement:** App Store Connect → **Business** → accept it and add banking and tax info.
-   The $0.99 purchase doesn't work, even in TestFlight, until this is done.
+   The $0.95 purchase doesn't work, even in TestFlight, until this is done.
 3. **Small Business Program:** developer.apple.com/app-store/small-business-program. Apple takes 15% instead of 30%.
 
 ## 2. Web pages
@@ -24,7 +24,7 @@ The privacy policy and support page are in `docs/`. The app links to both, and A
 1. **Apps → + → New App:** iOS, bundle ID `com.spoorthyv.unsaid`, SKU `unsaid-1`.
    Category: **Games → Word**, second category Family or Trivia.
 2. **Monetization → In-App Purchases → + → Consumable:** product ID `com.spoorthyv.unsaid.category`,
-   reference name and display name "Custom Category", price $0.99, description "100 cards for a category
+   reference name and display name "Custom Category", price $0.95, description "100 cards for a category
    you describe", review screenshot `screenshots/4-make-a-category.jpg`.
 
 3. **iCloud saving:** in Xcode, target **Unsaid → Build Settings → Code Signing Entitlements**, enter
@@ -56,7 +56,7 @@ Set a monthly spending limit in the Claude Console.
 4. **Age rating:** answer the questionnaire, including anything it asks about AI-made content.
 5. **Attach the in-app purchase** to this version, so it's reviewed with the app.
 6. **Review notes:**
-   > The built-in General category plays without an account. The + button sells an optional $0.99
+   > The built-in General category plays without an account. The + button sells an optional $0.95
    > consumable that makes a 100-card category from the player's description, using Anthropic's Claude.
    > Before the first one, the app says what is sent and to whom, and asks permission. Claude declines
    > unsafe requests. Players can report a card with "Report a Problem" in the ••• menu at the top of the home page.
@@ -94,7 +94,7 @@ subtitle (Apple counts those automatically), plurals, and "app".
 > • 30, 60, 90 or 120 second turns, with countdown beeps
 > • Fix mistakes after each turn, play extra rounds, and settle ties with sudden death
 > • 100 built-in cards to start, no account needed
-> • Make a deck on anything you can describe (your favorite show, a sport, famous dogs) for $0.99
+> • Make a deck on anything you can describe (your favorite show, a sport, famous dogs) for $0.95
 >
 > Your players, scores and decks stay on your phone.
 

@@ -411,7 +411,7 @@ final class GameModel {
         }
     }
 
-    // MARK: - New category ($0.99)
+    // MARK: - New category ($0.95)
 
     func openCategorySheet() {
         categoryError = nil

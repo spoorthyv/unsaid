@@ -2,7 +2,7 @@
 //
 // POST /v1/deck  { "prompt": "90s movies", "transaction": "<StoreKit 2 signed transaction (JWS)>" }
 //
-// 1. Checks the $0.99 purchase with Apple (App Store Server API).
+// 1. Checks the $0.95 purchase with Apple (App Store Server API).
 // 2. If that purchase already has a deck, returns it again (safe retries, never charged twice).
 // 3. Otherwise asks Claude for 100 cards, streaming Claude's events straight back to the app
 //    (the app already understands that format), and saves the deck under the purchase.

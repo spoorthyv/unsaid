@@ -2,7 +2,7 @@
 
 A small Cloudflare Worker behind the app's paid **New category** button.
 
-1. The app buys the $0.99 `com.spoorthyv.unsaid.category` in-app purchase and sends the signed purchase plus the player's prompt to `POST /v1/deck`.
+1. The app buys the $0.95 `com.spoorthyv.unsaid.category` in-app purchase and sends the signed purchase plus the player's prompt to `POST /v1/deck`.
 2. The server asks Apple (App Store Server API) whether that purchase is real, for this app, and not refunded.
 3. If that purchase already has a deck, the server sends the same deck again. Retries are free and never charge twice.
 4. If anyone has already asked for exactly this prompt, the server reuses that deck. It costs nothing and is instant.
@@ -43,6 +43,6 @@ npm test           # 12 tests with a fake Claude and fake Apple; no network, no 
 npm run local      # serves http://localhost:8787 with a fake Claude and TEST_MODE on
 ```
 
-With `npm run local` running, open the project in Xcode and press Run. The shared scheme uses `Unsaid.storekit`, Xcode's free test store, so **+ → Generate for $0.99 → Purchase** goes through without real money. In the simulator, debug builds talk to `localhost:8787`.
+With `npm run local` running, open the project in Xcode and press Run. The shared scheme uses `Unsaid.storekit`, Xcode's free test store, so **+ → Generate for $0.95 → Purchase** goes through without real money. In the simulator, debug builds talk to `localhost:8787`.
 
 To try real Claude locally, run `REAL_CLAUDE=1 ANTHROPIC_API_KEY=… npm run local`. Each generation costs real money, about 7¢.

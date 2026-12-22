@@ -26,7 +26,7 @@ final class Purchases {
         Task { await refresh() }
     }
 
-    var priceText: String { product?.displayPrice ?? "$0.99" }
+    var priceText: String { product?.displayPrice ?? "$0.95" }
 
     func refresh() async {
         if product == nil {
