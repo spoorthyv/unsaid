@@ -691,13 +691,14 @@ struct TeamResults: View {
 /// Final scores in Individuals play, most points first.
 struct RankedList: View {
     var rows: [RankRow]
+    var color: Color
 
     var body: some View {
         VStack(spacing: 10) {
             ForEach(rows) { r in
                 HStack(spacing: 12) {
                     Text("\(r.rank)").foregroundStyle(Palette.muted).frame(width: 22, alignment: .leading)
-                    Text(r.name).foregroundStyle(Palette.gold).lineLimit(1)
+                    Text(r.name).foregroundStyle(color).lineLimit(1)
                     Spacer()
                     Text("\(r.score)").monospacedDigit()
                 }
@@ -706,7 +707,7 @@ struct RankedList: View {
                 .background {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(r.isFirst
-                              ? AnyShapeStyle(LinearGradient(colors: [Palette.gold.opacity(0.12), Palette.surface], startPoint: .leading, endPoint: .trailing))
+                              ? AnyShapeStyle(LinearGradient(colors: [color.opacity(0.12), Palette.surface], startPoint: .leading, endPoint: .trailing))
                               : AnyShapeStyle(Palette.surface))
                 }
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.border))
@@ -742,7 +743,7 @@ struct GameOverView: View {
                     if let g, g.mode == .teams, let teams = g.teams {
                         TeamResults(teams: teams, players: g.players)
                     } else {
-                        RankedList(rows: model.rankedRows)
+                        RankedList(rows: model.rankedRows, color: model.soloColor)
                     }
                 }
                 .padding(.top, 20)

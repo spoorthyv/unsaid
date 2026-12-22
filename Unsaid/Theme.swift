@@ -47,8 +47,6 @@ enum Palette {
     static let teamColorNames = ["Pink", "Blue", "Red", "Orange", "Yellow", "Lime", "Green", "Violet"]
     /// The order the team panel shows them in: around the rainbow.
     static let teamColorOrder = [2, 3, 4, 5, 6, 1, 7, 0]
-    /// Individuals play: a gold as light and soft as the two team colors.
-    static let gold = Color(hex: 0xffd166)
     static let onTeam = Color(hex: 0x120d22)
 }
 

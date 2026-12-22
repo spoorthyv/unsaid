@@ -137,7 +137,7 @@ struct SetupView: View {
 
     /// Past players, most-played first. Tapping one adds them, the same as typing it and pressing return.
     private func suggestionRow(_ names: [String], field: Int) -> some View {
-        let tint = field < 2 ? model.teamColor(field) : Palette.gold
+        let tint = field < 2 ? model.teamColor(field) : model.soloColor
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(names, id: \.self) { n in
@@ -220,7 +220,10 @@ struct SetupView: View {
 
     private func modeButton(_ m: Mode, _ title: String, _ icon: String) -> some View {
         let on = model.setup.mode == m
-        return Button { withAnimation(.snappy(duration: 0.2)) { model.setMode(m) } } label: {
+        return Button {
+            nameField = nil   // puts away the keyboard and the row of past names
+            withAnimation(.snappy(duration: 0.2)) { model.setMode(m) }
+        } label: {
             Label(title, systemImage: on ? icon + ".fill" : icon)
                 .font(AppFont.inter(16, medium: true))
                 .frame(maxWidth: .infinity)
@@ -344,15 +347,15 @@ struct SetupView: View {
 
     /// Solo: everyone's pills, with "Add Name" along the bottom.
     private var soloBox: some View {
-        playerBox(2, tint: Palette.gold, showsNames: !model.setup.players.isEmpty) {
+        playerBox(2, tint: model.soloColor, showsNames: !model.setup.players.isEmpty) {
             FlowLayout(spacing: 8) {
                 ForEach(model.setup.players, id: \.self) { p in
                     HStack(spacing: 4) {
                         nameButton(p)
-                        removeButton(p, tint: Palette.gold)
+                        removeButton(p, tint: model.soloColor)
                     }
                     .padding(.leading, 12).padding(.trailing, 7)
-                    .modifier(NamePill(tint: Palette.gold))
+                    .modifier(NamePill(tint: model.soloColor))
                     .transition(.asymmetric(insertion: movedName == p ? .identity : pillTransition,
                                             removal: pillTransition))
                 }
@@ -778,7 +781,7 @@ private struct CardText: View {
                     .accessibilityHidden(true)
             }
             PromptField(text: $text, focused: $focused, fontName: fontName, size: size, color: UIColor(color),
-                        centered: !empty, maxHeight: isName ? 62 : 150, limit: limit, autocorrects: !isName,
+                        centered: !empty, maxHeight: isName ? 62 : 150, limit: limit, autocorrects: !isName, capitalizesWords: isName,
                         label: label, onReturn: onReturn)
                 // While empty, the field is as wide as the hint so the cursor sits at its start.
                 .frame(width: empty ? hintWidth : nil)
@@ -803,6 +806,8 @@ private struct PromptField: UIViewRepresentable {
     var maxHeight: CGFloat
     var limit: Int
     var autocorrects: Bool
+    /// Starts every word with a capital, for names.
+    var capitalizesWords: Bool
     var label: String
     var onReturn: () -> Void
 
@@ -815,6 +820,7 @@ private struct PromptField: UIViewRepresentable {
         v.returnKeyType = .done
         v.keyboardAppearance = .dark
         v.autocorrectionType = autocorrects ? .default : .no
+        v.autocapitalizationType = capitalizesWords ? .words : .sentences
         v.accessibilityLabel = label
         v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return v

@@ -27,7 +27,9 @@ struct SetupState: Codable {
     var teamNames: [String] = ["Team 1", "Team 2"]
     /// Each team's color, as an index into Palette.teamColors. Optional so older saves still load.
     var teamColors: [Int]? = nil
-    /// True once someone picks a color by hand. Until then the app picks a new pair each time it's opened.
+    /// The Individuals color, also an index into Palette.teamColors. A new one is picked each time the app is opened.
+    var soloColor: Int? = nil
+    /// True once someone picks a team color by hand. Until then the app picks a new pair each time it's opened.
     var colorsPicked: Bool? = nil
 }
 

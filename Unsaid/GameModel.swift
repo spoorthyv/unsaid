@@ -82,10 +82,21 @@ final class GameModel {
         clearThemeSelection()
         refreshResume()
         clearIfStale()
-        randomizeTeamColors()
+        if resumeGame == nil { startFresh() } else { randomizeColors() }
     }
 
-    // MARK: - Fresh start after a long break
+    // MARK: - Fresh start
+
+    /// Opening the app with no game in progress starts from scratch: no players, the usual team names
+    /// and the default settings. Saved categories and the names of past players aren't part of this.
+    private func startFresh() {
+        var fresh = SetupState()
+        // Only so the new random colors differ from the last ones.
+        fresh.teamColors = setup.teamColors
+        fresh.soloColor = setup.soloColor
+        setup = fresh
+        randomizeColors()
+    }
 
     /// How long the app can go unused before this group's details are cleared.
     static let staleAfter: TimeInterval = 6 * 60 * 60
@@ -95,14 +106,14 @@ final class GameModel {
     /// Marks the app as in use right now.
     func touch() { Store.lastActive = .now }
 
-    /// Called on launch and whenever the app comes back. After 6 hours away, the players, teams,
+    /// Called on launch and whenever the app comes back, even if it was never closed. After 6 hours away, the players, teams,
     /// team names and colors and any unfinished game belong to a past get-together, so they're
     /// cleared. Turn length, skips, Teams or Individuals, and the category all stay.
     func clearIfStale() {
         defer { touch() }
         guard let last = Store.lastActive else { return }
         let away = Date.now.timeIntervalSince(last)
-        if away > Self.reopenAfter, screen == .setup, editingTeam == nil { randomizeTeamColors() }
+        if away > Self.reopenAfter, screen == .setup, editingTeam == nil { randomizeColors() }
         guard away > Self.staleAfter else { return }
 
         // Stop anything mid-turn.
@@ -124,7 +135,7 @@ final class GameModel {
         fresh.skips = setup.skips
         fresh.mode = setup.mode
         setup = fresh
-        randomizeTeamColors()
+        randomizeColors()
         // A paid category still being written keeps its loading screen; it lands on the home page itself.
         if screen != .loading { screen = .setup }
     }
@@ -240,9 +251,24 @@ final class GameModel {
         setup.teamNames = SetupState().teamNames
     }
 
+    /// New colors for Team 1, Team 2 and Individuals, all three different.
+    func randomizeColors() {
+        randomizeTeamColors()
+        randomizeSoloColor()
+    }
+
+    /// Gives Individuals a new color that neither team has. Leaves it alone if an unfinished
+    /// Individuals game is using it.
+    private func randomizeSoloColor() {
+        let inUse = game?.mode == .solo || resumeGame?.mode == .solo
+        guard setup.soloColor == nil || !inUse else { return }
+        let taken = [teamColorIndex(0), teamColorIndex(1), setup.soloColor]
+        setup.soloColor = Palette.teamColors.indices.filter { !taken.contains($0) }.randomElement()
+    }
+
     /// Gives the teams a new pair of colors, different from the last pair. Leaves them alone if someone
     /// picked a color by hand, or if an unfinished game is using them.
-    func randomizeTeamColors() {
+    private func randomizeTeamColors() {
         guard setup.colorsPicked != true, game == nil, resumeGame == nil else { return }
         let order = Palette.teamColorOrder
         let now = Set([teamColorIndex(0), teamColorIndex(1)])
@@ -270,11 +296,15 @@ final class GameModel {
 
     func teamColor(_ t: Int) -> Color { Palette.teamColors[teamColorIndex(t)] }
 
+    /// The color for everyone in Individuals play.
+    var soloColor: Color { Palette.teamColors[safe: setup.soloColor ?? 4] ?? Palette.teamColors[4] }
+
     func setTeamColor(_ t: Int, _ i: Int) {
         var c = [teamColorIndex(0), teamColorIndex(1)]
         c[t] = i
         setup.teamColors = c
         setup.colorsPicked = true
+        if setup.soloColor == i { randomizeSoloColor() }
     }
 
     func shuffleTeams() {
@@ -473,19 +503,19 @@ final class GameModel {
     var currentPlayer: Player? { game?.players[currentPlayerIndex] }
 
     var currentColor: Color {
-        currentTeam.map { Palette.teamColors[$0.colorIndex] } ?? Palette.gold
+        currentTeam.map { Palette.teamColors[$0.colorIndex] } ?? soloColor
     }
 
     /// The glow at the top: both teams' colors, or one color when the screen is about one team's turn.
-    /// Individuals get gold.
+    /// Individuals have one color of their own.
     var glowColors: [Color] {
         switch screen {
         case .setup, .loading:
-            return setup.mode == .teams ? [teamColor(0), teamColor(1)] : [Palette.gold]
+            return setup.mode == .teams ? [teamColor(0), teamColor(1)] : [soloColor]
         case .ready, .turn, .summary:
             return [currentColor]
         case .over:
-            guard isTeams, let teams = game?.teams else { return [Palette.gold] }
+            guard isTeams, let teams = game?.teams else { return [soloColor] }
             return teams.map { Palette.teamColors[$0.colorIndex] }
         }
     }
