@@ -318,7 +318,7 @@ struct TurnView: View {
                 .offset(x: shakeX)
                 // The flash ring hugs the card (as an overlay, so it doesn't stretch the stack).
                 .overlay {
-                    RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    RoundedRectangle(cornerRadius: 31, style: .continuous)
                         .strokeBorder(ringColor, lineWidth: 3)
                         .padding(-5)
                         .opacity(ringOpacity)
@@ -331,7 +331,7 @@ struct TurnView: View {
                 stamp("Busted −1", color: Palette.bad, angle: 10)
                     .opacity(dragX < 0 && !up ? min(1, -dragX / 90) : 0)
             }
-            .padding(.horizontal, 18).padding(.top, 22)
+            .padding(.horizontal, 18).padding(.top, 14)
             .allowsHitTesting(false)
         }
         // Just inside the top: clear of the word, the timer and the Dynamic Island.
@@ -471,47 +471,59 @@ struct CardFace: View {
 
     var body: some View {
         let word = card?.word ?? ""
-        let size: CGFloat = word.count > 22 ? 30 : word.count > 14 ? 36 : 46
-        VStack(spacing: 0) {
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        VStack(spacing: 30) {
+            // Shrinks to stay on one line; only very long ones wrap.
             Text(word)
-                .font(AppFont.serif(size))
+                .font(AppFont.serif(word.count > 22 ? 48 : 67))
                 .foregroundStyle(color)
                 .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.6)
+                .lineLimit(word.count > 22 ? 2 : 1)
+                .minimumScaleFactor(0.5)
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, 22).padding(.top, 34).padding(.bottom, 30)
-                .background(
-                    RadialGradient(colors: [color.opacity(0.22), .clear], center: .top, startRadius: 0, endRadius: 260)
-                )
-                .overlay(alignment: .bottom) { Rectangle().fill(Palette.border).frame(height: 1) }
             VStack(spacing: 0) {
                 ForEach(Array((card?.taboo ?? []).enumerated()), id: \.offset) { i, t in
-                    if i > 0 { Rectangle().fill(Palette.border).frame(height: 1) }
+                    if i > 0 { Rectangle().fill(color.opacity(0.15)).frame(height: 1) }
                     Text(t)
-                        .font(AppFont.inter(24, medium: true))
+                        .font(AppFont.inter(24))
                         .foregroundStyle(Palette.dim)
                         .minimumScaleFactor(0.6).lineLimit(1)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 18)
+                        .padding(.vertical, 14)
                 }
             }
-            .padding(.horizontal, 22).padding(.top, 6).padding(.bottom, 8)
+            // When space is short, the word gives way first.
+            .layoutPriority(1)
         }
-        .frame(maxWidth: .infinity)
-        .background(Palette.surface)
+        .padding(.horizontal, 23).padding(.top, 45).padding(.bottom, 15)
+        .opacity(paused ? 0 : 1)
         .overlay {
             if paused {
                 VStack(spacing: 6) {
                     Text("Paused").font(AppFont.serif(40))
                     Text("Tap the timer to resume").font(AppFont.inter(15)).foregroundStyle(Palette.muted)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Palette.surface)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.controlBorder))
-        .shadow(color: .black.opacity(0.5), radius: 30, y: 20)
+        .background { glow }
+        .background(Palette.bg)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(color.opacity(0.72)))
+    }
+
+    /// A dusty version of the team color behind the word, fading into the card.
+    private var glow: some View {
+        let c = color.grayed(0.4)
+        return Canvas { context, size in
+            // A circle stretched to the card's shape.
+            context.translateBy(x: size.width / 2, y: size.height * 0.015)
+            context.scaleBy(x: size.width * 0.815, y: size.height * 0.545)
+            context.fill(Path(ellipseIn: CGRect(x: -1, y: -1, width: 2, height: 2)),
+                         with: .radialGradient(Gradient(colors: [c.opacity(0.17), c.opacity(0)]),
+                                               center: .zero, startRadius: 0, endRadius: 1))
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

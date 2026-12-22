@@ -9,6 +9,15 @@ extension Color {
                   blue: Double(hex & 0xff) / 255,
                   opacity: opacity)
     }
+
+    /// The same color mixed toward a gray of equal brightness.
+    func grayed(_ amount: CGFloat) -> Color {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a)
+        let gray = 0.3 * r + 0.59 * g + 0.11 * b
+        let mix = { (v: CGFloat) in Double(v + (gray - v) * amount) }
+        return Color(.sRGB, red: mix(r), green: mix(g), blue: mix(b), opacity: Double(a))
+    }
 }
 
 /// Colors from the web version: near-black surfaces, white accent, teams bring the color.
