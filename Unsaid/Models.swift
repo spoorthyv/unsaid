@@ -72,6 +72,8 @@ struct Game: Codable {
     var round: Int = 1
     var roundStart: Int = 0
     var teams: [Team]? = nil
+    /// The Individuals color this game started with, as an index into Palette.teamColors. Optional so older saves still load.
+    var soloColor: Int? = nil
     var sd: SuddenDeath? = nil
     var roundOver: Bool = false
     var sdPlayed: Bool = false
@@ -150,4 +152,25 @@ func joinNames(_ names: [String]) -> String {
 
 extension Array {
     subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
+}
+
+extension Game {
+    /// A round is everyone giving clues once. In team mode both teams get the same number of turns,
+    /// so the smaller team's players may go twice.
+    var roundLen: Int {
+        guard let teams, mode == .teams else { return players.count }
+        return 2 * max(teams[0].members.count, teams[1].members.count)
+    }
+
+    /// Where the game is, kept short for the Game In Progress panel: "R1 · 1/4".
+    var shortProgress: String {
+        if let sd { return "Sudden Death · \(sd.i + 1)/\(sd.order.count)" }
+        return "R\(round) · \(min(turn - roundStart + 1, roundLen))/\(roundLen)"
+    }
+
+    /// The same thing in full, for VoiceOver.
+    var spokenProgress: String {
+        if let sd { return "Sudden Death, turn \(sd.i + 1) of \(sd.order.count)" }
+        return "Round \(round), turn \(min(turn - roundStart + 1, roundLen)) of \(roundLen)"
+    }
 }

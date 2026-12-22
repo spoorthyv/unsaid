@@ -47,15 +47,15 @@ struct SetupView: View {
                         }
                         Spacer()
                         if model.setup.players.count > 1 {
-                            LinkButton(title: "Shuffle", systemImage: "shuffle", color: Palette.quiet) { model.shuffleTeams() }
+                            LinkButton(title: "Shuffle", systemImage: "shuffle", iconEdge: .trailing, color: Palette.quiet) { model.shuffleTeams() }
                         }
                     }
-                    // 8 + the buttons' own 6 = 14 under the team boxes.
-                    .padding(.top, 8)
+                    // 6 + the buttons' own 6 = 12 under the team boxes.
+                    .padding(.top, 6)
                 }
 
-                // Every section is 22 apart. Under Reset / Shuffle that's 16 + their own 6.
-                fieldHead("Category", top: showsTeamActions ? 16 : 22) { EmptyView() }
+                // Every section is 22 apart, counting Reset / Shuffle as part of the teams.
+                fieldHead("Category") { EmptyView() }
                 themePills
 
                 // 20 + the category row's own 2 = 22.
@@ -195,9 +195,16 @@ struct SetupView: View {
     private func resumeRow(_ g: Game) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Game In Progress").font(AppFont.serif(22))
-                Text("“\(g.theme)” · Round \(g.round)").font(AppFont.inter(14)).foregroundStyle(Palette.sub)
-                    .lineLimit(1)
+                Text("Game In Progress").font(AppFont.inter(17, medium: true))
+                // A long category name is cut short before the round and turn are.
+                HStack(spacing: 0) {
+                    Text(g.theme)
+                    Text(" · \(g.shortProgress)").monospacedDigit().fixedSize()
+                }
+                .font(AppFont.inter(14)).foregroundStyle(Palette.sub)
+                .lineLimit(1)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(g.theme), \(g.spokenProgress)")
             }
             Spacer(minLength: 0)
             Button("End") { model.endSaved() }.appButton(.light, small: true)

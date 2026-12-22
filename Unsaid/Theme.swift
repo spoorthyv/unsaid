@@ -127,18 +127,28 @@ extension View {
 struct LinkButton: View {
     var title: String
     var systemImage: String? = nil
+    /// Which side of the text the icon goes on.
+    var iconEdge: HorizontalEdge = .leading
     var color: Color = .white
     var action: () -> Void
     var body: some View {
         Button(action: action) {
-            Group {
-                if let systemImage { Label(title, systemImage: systemImage) } else { Text(title) }
+            HStack(spacing: 6) {
+                if iconEdge == .leading { icon }
+                Text(title)
+                if iconEdge == .trailing { icon }
             }
-                .font(AppFont.inter(15, medium: true))
-                .foregroundStyle(color)
-                .padding(.vertical, 6)
+            .font(AppFont.inter(15, medium: true))
+            .foregroundStyle(color)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+
+    @ViewBuilder private var icon: some View {
+        if let systemImage { Image(systemName: systemImage) }
     }
 }
 

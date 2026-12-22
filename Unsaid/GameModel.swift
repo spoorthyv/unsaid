@@ -82,13 +82,14 @@ final class GameModel {
         clearThemeSelection()
         refreshResume()
         clearIfStale()
-        if resumeGame == nil { startFresh() } else { randomizeColors() }
+        startFresh()
     }
 
     // MARK: - Fresh start
 
-    /// Opening the app with no game in progress starts from scratch: no players, the usual team names
-    /// and the default settings. Saved categories and the names of past players aren't part of this.
+    /// Opening the app starts from scratch: no players, the usual team names and the default settings.
+    /// A game in progress keeps its own players, teams and colors, and waits at the bottom of the page.
+    /// Saved categories and the names of past players aren't part of this either.
     private func startFresh() {
         var fresh = SetupState()
         // Only so the new random colors differ from the last ones.
@@ -106,9 +107,9 @@ final class GameModel {
     /// Marks the app as in use right now.
     func touch() { Store.lastActive = .now }
 
-    /// Called on launch and whenever the app comes back, even if it was never closed. After 6 hours away, the players, teams,
-    /// team names and colors and any unfinished game belong to a past get-together, so they're
-    /// cleared. Turn length, skips, Teams or Individuals, and the category all stay.
+    /// Called on launch and whenever the app comes back, even if it was never closed. After 6 hours away,
+    /// the players, teams, team names and colors and any unfinished game belong to a past get-together,
+    /// so they're cleared. Turn length, skips, Teams or Individuals, and the category all stay.
     func clearIfStale() {
         defer { touch() }
         guard let last = Store.lastActive else { return }
@@ -257,19 +258,16 @@ final class GameModel {
         randomizeSoloColor()
     }
 
-    /// Gives Individuals a new color that neither team has. Leaves it alone if an unfinished
-    /// Individuals game is using it.
+    /// Gives Individuals a new color that neither team has.
     private func randomizeSoloColor() {
-        let inUse = game?.mode == .solo || resumeGame?.mode == .solo
-        guard setup.soloColor == nil || !inUse else { return }
         let taken = [teamColorIndex(0), teamColorIndex(1), setup.soloColor]
         setup.soloColor = Palette.teamColors.indices.filter { !taken.contains($0) }.randomElement()
     }
 
     /// Gives the teams a new pair of colors, different from the last pair. Leaves them alone if someone
-    /// picked a color by hand, or if an unfinished game is using them.
-    private func randomizeTeamColors() {
-        guard setup.colorsPicked != true, game == nil, resumeGame == nil else { return }
+    /// picked a color by hand.
+    private func randomizeTeamColors(avoiding other: Int? = nil) {
+        guard setup.colorsPicked != true else { return }
         let order = Palette.teamColorOrder
         let now = Set([teamColorIndex(0), teamColorIndex(1)])
         var pairs: [[Int]] = []
@@ -277,7 +275,8 @@ final class GameModel {
             for b in order.indices {
                 // Neighbors around the rainbow, like red and orange, are too alike to tell teams apart.
                 let gap = abs(a - b)
-                if min(gap, order.count - gap) >= 2, Set([order[a], order[b]]) != now { pairs.append([order[a], order[b]]) }
+                if min(gap, order.count - gap) >= 2, Set([order[a], order[b]]) != now,
+                   order[a] != other, order[b] != other { pairs.append([order[a], order[b]]) }
             }
         }
         setup.teamColors = pairs.randomElement()
@@ -296,8 +295,10 @@ final class GameModel {
 
     func teamColor(_ t: Int) -> Color { Palette.teamColors[teamColorIndex(t)] }
 
-    /// The color for everyone in Individuals play.
-    var soloColor: Color { Palette.teamColors[safe: setup.soloColor ?? 4] ?? Palette.teamColors[4] }
+    /// The color for everyone in Individuals play. A game keeps the one it started with.
+    var soloColor: Color {
+        Palette.teamColors[safe: game?.soloColor ?? setup.soloColor ?? 4] ?? Palette.teamColors[4]
+    }
 
     func setTeamColor(_ t: Int, _ i: Int) {
         var c = [teamColorIndex(0), teamColorIndex(1)]
@@ -330,7 +331,29 @@ final class GameModel {
     func resume() {
         guard let g = Store.loadGame() else { return refreshResume() }
         game = g
+        if setup.players.isEmpty { fillSetup(from: g) }
         showReady()
+    }
+
+    /// Puts a resumed game's players and settings on the home page, so they're there for another game after
+    /// this one, as they would be if the app had never been closed.
+    private func fillSetup(from g: Game) {
+        var s = setup
+        s.players = g.players.map(\.name)
+        s.team = Dictionary(g.players.map { ($0.name, $0.team) }, uniquingKeysWith: { a, _ in a })
+        s.seconds = g.seconds
+        s.skips = g.skips
+        s.mode = g.mode
+        if let teams = g.teams, teams.count == 2 {
+            s.teamNames = teams.map(\.name)
+            s.teamColors = teams.map(\.colorIndex)
+        }
+        if let c = g.soloColor { s.soloColor = c }
+        setup = s
+        if [teamColorIndex(0), teamColorIndex(1)].contains(setup.soloColor) {
+            // All three stay different: whichever the game isn't using changes.
+            if g.mode == .solo { randomizeTeamColors(avoiding: g.soloColor) } else { randomizeSoloColor() }
+        }
     }
 
     /// Closes the saved game right where you are: no confirmation, no results screen.
@@ -350,7 +373,12 @@ final class GameModel {
         } else if setup.players.count < 2 { setupError = "Add at least 2 players."; return }
         guard let set = findSet(theme) else { setupError = "Pick a category."; return }
         setupError = nil
-        startGame(theme: set.theme, cards: set.cards)
+        guard resumeGame != nil else { return startGame(theme: set.theme, cards: set.cards) }
+        confirm = ConfirmPrompt(title: "Start a new game?", message: "Your game in progress will be erased.",
+                                confirm: "Start New Game", destructive: true) { [self] in
+            endSaved()
+            startGame(theme: set.theme, cards: set.cards)
+        }
     }
 
     // MARK: - New category ($0.99)
@@ -431,6 +459,7 @@ final class GameModel {
                 return Team(name: n.isEmpty ? "Team \(t + 1)" : n, colorIndex: teamColorIndex(t), members: teamMembers(t))
             }
         }
+        if g.mode == .solo { g.soloColor = setup.soloColor }
         game = g
         save()
         showReady()
@@ -442,13 +471,7 @@ final class GameModel {
 
     var isTeams: Bool { game?.mode == .teams }
 
-    /// A round is everyone giving clues once. In team mode both teams get the same number of turns,
-    /// so the smaller team's players may go twice.
-    var roundLen: Int {
-        guard let g = game else { return 0 }
-        guard let teams = g.teams, g.mode == .teams else { return g.players.count }
-        return 2 * max(teams[0].members.count, teams[1].members.count)
-    }
+    var roundLen: Int { game?.roundLen ?? 0 }
     var roundTurn: Int { (game?.turn ?? 0) - (game?.roundStart ?? 0) }
 
     var currentTeamIndex: Int? {
