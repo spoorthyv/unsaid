@@ -1,0 +1,99 @@
+{
+  "fill": {
+    "solid": "srgb:0.047,0.047,0.055,1.0"
+  },
+  "groups": [
+    {
+      "name": "Italic Bar",
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "dash.svg",
+          "name": "Bar"
+        },
+        {
+          "glass": false,
+          "image-name": "emblem-u.svg",
+          "name": "Italic U"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.18
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0.0
+      }
+    },
+    {
+      "name": "Front Card",
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "card-front.svg",
+          "name": "Obsidian Card"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.48
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.08
+      }
+    },
+    {
+      "name": "Blue Card",
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "card-blue.svg",
+          "name": "Sky Blue Card"
+        },
+        {
+          "glass": true,
+          "image-name": "card-pink.svg",
+          "name": "Party Pink Card"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.3
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.14
+      }
+    },
+    {
+      "name": "Ambient Glow",
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "deck-glow.png",
+          "name": "Glow"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0.0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0.0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}
