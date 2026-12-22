@@ -162,11 +162,11 @@ extension View {
     }
 
     /// Nearly black glass with a little of the glow's color showing in it. Glass adds a gray haze that hides a glow this faint,
-    /// so a dark layer cuts the haze and a little of the same color is laid back over it.
-    @ViewBuilder func colorGlass(cornerRadius: CGFloat, colors: [Color]) -> some View {
+    /// so a dark layer cuts the haze and a little of the same color (`wash`) is laid back over it.
+    @ViewBuilder func colorGlass(cornerRadius: CGFloat, colors: [Color], wash: Double = 0.08) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let tinted = self
-            .background(LinearGradient(colors: GlowBackground.blend(colors).map { $0.opacity(0.08) },
+            .background(LinearGradient(colors: GlowBackground.blend(colors).map { $0.opacity(wash) },
                                        startPoint: .leading, endPoint: .trailing), in: shape)
             .background(.black.opacity(0.82), in: shape)
         if #available(iOS 26.0, *) {

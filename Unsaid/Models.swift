@@ -75,6 +75,24 @@ struct Game: Codable {
     var sdPlayed: Bool = false
     /// Set once this game's players have gone into the name history, so they're counted once.
     var namesSaved: Bool? = nil
+
+    /// Changes a player's name everywhere in the game. Does nothing (and returns false) if they aren't
+    /// in it, or if someone else in it already has the new name.
+    mutating func rename(_ old: String, to new: String) -> Bool {
+        func isOld(_ n: String) -> Bool { n.lowercased() == old.lowercased() }
+        guard let i = players.firstIndex(where: { isOld($0.name) }),
+              !players.indices.contains(where: { $0 != i && players[$0].name.lowercased() == new.lowercased() })
+        else { return false }
+        func fix(_ n: String) -> String { isOld(n) ? new : n }
+        players[i].name = new
+        for t in (teams ?? []).indices { teams![t].members = teams![t].members.map(fix) }
+        if var s = sd {
+            s.picks = s.picks?.mapValues(fix)
+            s.used = s.used?.mapValues { $0.map(fix) }
+            sd = s
+        }
+        return true
+    }
 }
 
 /// Someone you've finished a game with, offered above the keyboard next time.

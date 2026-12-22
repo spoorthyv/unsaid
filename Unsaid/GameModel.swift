@@ -213,17 +213,31 @@ final class GameModel {
         setup.team[name] = nil
     }
 
+    /// The player with this name, ignoring capitals and extra spaces.
+    func player(named raw: String) -> String? {
+        let name = raw.collapsedWhitespace.lowercased()
+        return setup.players.first { $0.lowercased() == name }
+    }
+
+    /// Changes a player's name. They're still the same person, so they keep their team and their place
+    /// in the list, and the new name replaces the old one everywhere.
+    func renamePlayer(_ old: String, to raw: String) {
+        let new = String(raw.collapsedWhitespace.prefix(24))
+        guard !new.isEmpty, new != old, [nil, old].contains(player(named: new)), let i = setup.players.firstIndex(of: old) else { return }
+        let team = teamOf(old)
+        setup.team[old] = nil
+        setup.team[new] = team
+        setup.players[i] = new
+        renameKnownName(old, to: new)
+    }
+
     func moveToOtherTeam(_ name: String) { setup.team[name] = 1 - teamOf(name) }
 
-    /// Clears every name from both teams and the team names. Colors picked by hand are swapped for a new pair.
+    /// Clears every name from both teams and the team names. The colors stay as they are.
     func resetTeams() {
         setup.players = []
         setup.team = [:]
         setup.teamNames = SetupState().teamNames
-        if setup.colorsPicked == true {
-            setup.colorsPicked = nil
-            randomizeTeamColors()
-        }
     }
 
     /// Gives the teams a new pair of colors, different from the last pair. Leaves them alone if someone
@@ -243,10 +257,9 @@ final class GameModel {
         setup.teamColors = pairs.randomElement()
     }
 
-    /// True once there's anything for Reset to undo: a player, a renamed team or a color picked by hand.
+    /// True once there's anything for Reset to undo: a player or a renamed team.
     var teamsChanged: Bool {
         !setup.players.isEmpty || setup.teamNames != SetupState().teamNames
-            || setup.colorsPicked == true
     }
 
     /// Team t's color, as an index into Palette.teamColors (pink and blue if none are saved).
@@ -731,11 +744,17 @@ final class GameModel {
         if game != nil { game!.namesSaved = true }
     }
 
+    /// Renames someone in the list of past players, and in the saved game so the old name doesn't come
+    /// back when that game ends.
     func renameKnownName(_ old: String, to raw: String) {
         let new = raw.collapsedWhitespace
         guard !new.isEmpty, new != old else { return }
         Store.renameName(old, to: new)
         knownNames = Store.loadNames()
+        if var g = Store.loadGame(), g.rename(old, to: new) {
+            Store.saveGame(g)
+            refreshResume()
+        }
     }
 
     func forgetName(_ name: String) {

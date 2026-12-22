@@ -13,7 +13,20 @@ struct NameField: UIViewRepresentable {
     var placeholderColor: Color
     var accessibilityLabel: String
     var maxLength = 24
-    var onReturn: () -> Void
+    /// While a pop-up with its own text box is open: let it have the cursor, then take it back.
+    var yields = false
+    /// Gets the text straight from the field, since `text` can be a few letters behind fast typing.
+    var onReturn: (String) -> Void
+
+    /// The name fields on screen, by index.
+    private static let fields = NSMapTable<NSNumber, UITextField>.strongToWeakObjects()
+
+    /// Empties one field and puts the cursor in another (or the same one) right away. Waiting for the
+    /// next screen update would leave letters typed in between in the old field.
+    static func handOver(from old: Int, to next: Int) {
+        fields.object(forKey: old as NSNumber)?.text = ""
+        if next != old { fields.object(forKey: next as NSNumber)?.becomeFirstResponder() }
+    }
 
     func makeUIView(context: Context) -> UITextField {
         let f = UITextField()
@@ -25,7 +38,7 @@ struct NameField: UIViewRepresentable {
         f.autocorrectionType = .no
         f.spellCheckingType = .no
         f.textContentType = .none
-        f.returnKeyType = .next
+        f.returnKeyType = .done   // the blue check, for adding a name and for closing the keyboard
         f.setContentHuggingPriority(.defaultLow, for: .horizontal)
         f.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         f.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
@@ -34,23 +47,28 @@ struct NameField: UIViewRepresentable {
 
     func updateUIView(_ f: UITextField, context: Context) {
         context.coordinator.parent = self
-        if f.text != text { f.text = text }
+        Self.fields.setObject(f, forKey: index as NSNumber)
+        // `text` can be a few letters behind fast typing, so leave the field being typed in alone.
+        // `handOver` empties that one.
+        if !f.isFirstResponder || focused == nil, f.text != text { f.text = text }
         f.attributedPlaceholder = NSAttributedString(string: placeholder, attributes: [
             .foregroundColor: UIColor(placeholderColor), .font: f.font as Any,
         ])
         f.accessibilityLabel = accessibilityLabel
-        // Return says "Done" on an empty field (it closes the keyboard) and "Next" otherwise.
-        let key: UIReturnKeyType = text.isEmpty ? .done : .next
-        if f.returnKeyType != key {
-            f.returnKeyType = key
-            if f.isFirstResponder { f.reloadInputViews() }
-        }
-        if focused == index, !f.isFirstResponder {
+        if focused == index, !yields, !f.isFirstResponder {
             // Taking over directly from another field keeps the keyboard on screen.
             DispatchQueue.main.async { f.becomeFirstResponder() }
         } else if focused == nil, f.isFirstResponder {
             DispatchQueue.main.async { f.resignFirstResponder() }
         }
+    }
+
+    /// Only as wide as its text (or placeholder), so it can sit centered next to the plus.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView f: UITextField, context: Context) -> CGSize? {
+        let shown = text.isEmpty ? placeholder : text
+        let size = (shown as NSString).size(withAttributes: [.font: f.font as Any])
+        let width = ceil(size.width) + 4   // room for the cursor
+        return CGSize(width: min(width, proposal.width ?? width), height: ceil(size.height))
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -76,13 +94,13 @@ struct NameField: UIViewRepresentable {
             // When the cursor moves to another name field, that one has claimed focus by now.
             let index = parent.index
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.parent.focused == index, !f.isFirstResponder else { return }
+                guard let self, !self.parent.yields, self.parent.focused == index, !f.isFirstResponder else { return }
                 self.parent.focused = nil
             }
         }
 
         func textFieldShouldReturn(_ f: UITextField) -> Bool {
-            parent.onReturn()
+            parent.onReturn(f.text ?? "")
             return false   // keep the keyboard up
         }
     }

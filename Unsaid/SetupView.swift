@@ -6,10 +6,18 @@ struct SetupView: View {
     @State private var drafts = ["", "", ""]
     @State private var nameField: Int?
     @State private var confirmReset = false
-    /// A past name being renamed from its long-press menu, the text being typed, and the field to go back to.
+    /// A past name being renamed from its long-press menu, and the text being typed.
     @State private var renaming: String?
     @State private var renameText = ""
-    @State private var renameReturnField: Int?
+    /// True when the name being edited is a player's, false when it's a past name above the keyboard.
+    @State private var renamingPlayer = false
+    /// The player who already has the name someone tried to save.
+    @State private var takenName: String?
+    /// The team someone was just moved to. Its box is drawn on top, so the name slides over the other one.
+    @State private var movedTo = 0
+    /// Who was just moved or renamed. They show up solid instead of fading in like a new name.
+    @State private var movedName: String?
+    @Namespace private var namePills
 
     private var teams: Bool { model.setup.mode == .teams }
     /// Reset shows once there's anything to reset; Shuffle teams needs at least 2 players.
@@ -23,9 +31,6 @@ struct SetupView: View {
 
                 // The Teams/Individuals picker above says what this is, so no header.
                 Group { if teams { teamsGrid } else { soloBox } }
-                    // One smooth spring for names coming and going, instead of per-call animations.
-                    .animation(.spring(duration: 0.35, bounce: 0.12), value: model.setup.players)
-                    .animation(.spring(duration: 0.35, bounce: 0.12), value: model.setup.team)
                     .padding(.top, 16)
                 if showsTeamActions {
                     HStack {
@@ -38,7 +43,7 @@ struct SetupView: View {
                                 withAnimation(.spring(duration: 0.35, bounce: 0.12)) { model.resetTeams() }
                             }
                         } message: {
-                            Text("Removes every player and resets the team names and colors.")
+                            Text("Removes every player and resets the team names.")
                         }
                         Spacer()
                         if model.setup.players.count > 1 {
@@ -72,6 +77,10 @@ struct SetupView: View {
                 .disabled(!model.startReady && !hasDraft)
                 .padding(.top, 32)
             }
+            // One smooth spring for names coming and going. On the whole page, so everything under the
+            // boxes moves along with them.
+            .animation(.spring(duration: 0.35, bounce: 0.12), value: model.setup.players)
+            .animation(.spring(duration: 0.35, bounce: 0.12), value: model.setup.team)
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 20)
@@ -93,7 +102,7 @@ struct SetupView: View {
             } else if let g = model.resumeGame {
                 Dock(bordered: true) { resumeRow(g) }
                     // Its edge would show under a floating panel.
-                    .opacity(model.showCategorySheet || model.editingTeam != nil ? 0 : 1)
+                    .opacity(model.showCategorySheet || model.editingTeam != nil || renaming != nil ? 0 : 1)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -102,20 +111,28 @@ struct SetupView: View {
         .alert("Edit Name", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $renameText)
                 .autocorrectionDisabled()
+                .textInputAutocapitalization(.words)
             Button("Save") {
-                if let old = renaming { withAnimation(.snappy) { model.renameKnownName(old, to: renameText) } }
-                finishRename()
+                if let old = renaming {
+                    if renamingPlayer, let other = model.player(named: renameText), other != old {
+                        takenName = other   // two players can't share a name
+                    } else if renamingPlayer {
+                        movedName = renameText.collapsedWhitespace   // swap the name in place
+                        model.renamePlayer(old, to: renameText)
+                    } else {
+                        withAnimation(.snappy) { model.renameKnownName(old, to: renameText) }
+                    }
+                }
+                renaming = nil
             }
-            Button("Cancel", role: .cancel) { finishRename() }
+            Button("Cancel", role: .cancel) { renaming = nil }
         }
-    }
-
-    /// After the edit prompt closes, put the cursor back in the name field it came from.
-    private func finishRename() {
-        renaming = nil
-        let f = renameReturnField
-        renameReturnField = nil
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { nameField = f }
+        .alert("Name Already Taken", isPresented: Binding(get: { takenName != nil }, set: { if !$0 { takenName = nil } }),
+               presenting: takenName) { _ in
+            Button("OK") { takenName = nil }
+        } message: { other in
+            Text("\(other) is already playing. Try adding an initial.")
+        }
     }
 
     /// Past players, most-played first. Tapping one adds them, the same as typing it and pressing return.
@@ -124,9 +141,22 @@ struct SetupView: View {
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(names, id: \.self) { n in
-                    Button {
-                        drafts[field] = n
-                        withAnimation(.spring(duration: 0.35, bounce: 0.12)) { commit(field) }
+                    // Long-press: fix the spelling or take them off the list. A Menu rather than a
+                    // contextMenu, which would put the keyboard away while it's open.
+                    Menu {
+                        // The open menu covers the pill, so it says whose it is.
+                        Section(n) {
+                            Button("Edit", systemImage: "pencil") {
+                                renameText = n
+                                renamingPlayer = false
+                                renaming = n
+                            }
+                            Button("Remove", systemImage: "trash", role: .destructive) {
+                                withAnimation(.snappy) { model.forgetName(n) }
+                            }
+                            // The app's white tint would leave the icon white next to the red text.
+                            .tint(.red)
+                        }
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "plus").font(.system(size: 12, weight: .bold)).foregroundStyle(tint)
@@ -136,20 +166,12 @@ struct SetupView: View {
                         .padding(.horizontal, 14).padding(.vertical, 8)
                         .background(Palette.surface2, in: Capsule())
                         .overlay(Capsule().strokeBorder(Palette.controlBorder))
+                    } primaryAction: {
+                        withAnimation(.spring(duration: 0.35, bounce: 0.12)) { commit(field, adding: n) }
                     }
+                    .menuOrder(.fixed)
                     .buttonStyle(.plain)
                     .accessibilityLabel("Add \(n)")
-                    // Long-press: fix the spelling or take them off the list.
-                    .contextMenu {
-                        Button("Edit", systemImage: "pencil") {
-                            renameReturnField = field
-                            renameText = n
-                            renaming = n
-                        }
-                        Button("Remove", systemImage: "trash", role: .destructive) {
-                            withAnimation(.snappy) { model.forgetName(n) }
-                        }
-                    }
                 }
             }
             .padding(.horizontal, 20).padding(.vertical, 10)
@@ -320,119 +342,160 @@ struct SetupView: View {
 
     // MARK: Players
 
-    /// Solo: everyone's chips and the "Add Name" field in one box.
+    /// Solo: everyone's pills, with "Add Name" along the bottom.
     private var soloBox: some View {
-        FlowLayout(spacing: 8) {
-            ForEach(model.setup.players, id: \.self) { p in
-                HStack(spacing: 4) {
-                    Text(p).lineLimit(1)
-                    removeButton(p, color: Palette.muted)
+        playerBox(2, tint: Palette.gold, showsNames: !model.setup.players.isEmpty) {
+            FlowLayout(spacing: 8) {
+                ForEach(model.setup.players, id: \.self) { p in
+                    HStack(spacing: 4) {
+                        nameButton(p)
+                        removeButton(p, tint: Palette.gold)
+                    }
+                    .padding(.leading, 12).padding(.trailing, 7)
+                    .modifier(NamePill(tint: Palette.gold))
+                    .transition(.asymmetric(insertion: movedName == p ? .identity : pillTransition,
+                                            removal: pillTransition))
                 }
-                .font(AppFont.inter(15, medium: true))
-                .padding(.leading, 14).padding(.trailing, 7).padding(.vertical, 7)
-                .background(Palette.surface2, in: Capsule())
-                .overlay(Capsule().strokeBorder(Palette.border))
-                .transition(pillTransition)
             }
-            addField(2, tint: Palette.gold)
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(.black, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.gold, lineWidth: 1.5))
     }
 
     private var teamsGrid: some View {
         HStack(alignment: .top, spacing: 10) {
-            ForEach(0..<2, id: \.self) { t in teamBox(t) }
+            ForEach(0..<2, id: \.self) { t in teamBox(t).zIndex(movedTo == t ? 1 : 0) }
         }
     }
 
     private func teamBox(_ t: Int) -> some View {
         let color = model.teamColor(t)
-        let members = model.teamMembers(t)
-        return VStack(alignment: .leading, spacing: 6) {
-            // Tap the name to rename the team or change its color in a panel.
-            Button {
-                nameField = nil
-                model.editingTeam = t
-            } label: {
-                Text(teamName(t))
-                    .font(AppFont.serifItalic(24))
-                    .foregroundStyle(color)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 4).padding(.top, 4).padding(.bottom, 4)
-            .accessibilityHint("Changes the team's name and color")
-            ForEach(members, id: \.self) { p in
-                HStack(spacing: 4) {
-                    Text(p).lineLimit(1).truncationMode(.tail)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+        return playerBox(t, tint: color) {
+            VStack(spacing: 6) {
+                // Tap the name to rename the team or change its color in a panel.
+                Button {
+                    nameField = nil
+                    model.editingTeam = t
+                } label: {
+                    Text(teamName(t))
+                        .font(AppFont.serifItalic(28))
+                        .foregroundStyle(color)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .frame(maxWidth: .infinity).frame(height: 36)
+                        .padding(.horizontal, 2).padding(.top, 10)
                         .contentShape(Rectangle())
-                        .onTapGesture { model.moveToOtherTeam(p) }
-                        .accessibilityHint("Moves \(p) to the other team")
-                    removeButton(p, color: Palette.muted)
                 }
-                .font(AppFont.inter(15, medium: true))
-                .padding(.leading, 12).padding(.trailing, 5).padding(.vertical, 7)
-                // Same gray pill as Individuals; the box's border carries the team color.
-                .background(Palette.surface2, in: Capsule())
-                .overlay(Capsule().strokeBorder(Palette.border))
-                .transition(pillTransition)
+                .buttonStyle(.plain)
+                .accessibilityHint("Changes the team's name and color")
+                ForEach(model.teamMembers(t), id: \.self) { p in
+                    teamPill(p, team: t, tint: color)
+                        .matchedGeometryEffect(id: p, in: namePills)
+                        .transition(.asymmetric(insertion: movedName == p ? .identity : pillTransition,
+                                                removal: pillTransition))
+                }
             }
-            addField(t, tint: color)
+            .padding(.horizontal, 8).padding(.bottom, 8)
         }
-        .padding(.horizontal, 8).padding(.top, 6).padding(.bottom, 10)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(.black, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(color, lineWidth: 1.5))
     }
 
-    private func removeButton(_ p: String, color: Color) -> some View {
-        Button { model.removePlayer(p) } label: {
-            Image(systemName: "xmark").font(.system(size: 11, weight: .bold))
-                .foregroundStyle(color).frame(width: 24, height: 24).contentShape(Circle())
+    /// Three buttons in one: X removes them, the name edits it, and the arrow on the side facing the
+    /// other team moves them there.
+    private func teamPill(_ p: String, team t: Int, tint: Color) -> some View {
+        let swap = pillIcon(t == 0 ? "arrow.right" : "arrow.left", tint: tint,
+                            label: "Move \(p) to \(teamName(1 - t))") { move(p, to: 1 - t) }
+        return HStack(spacing: 5) {
+            if t == 0 { removeButton(p, tint: tint) } else { swap }
+            nameButton(p, fills: true)
+            if t == 0 { swap } else { removeButton(p, tint: tint) }
+        }
+        .padding(.horizontal, 6)
+        .modifier(NamePill(tint: tint))
+    }
+
+    private func nameButton(_ p: String, fills: Bool = false) -> some View {
+        Button {
+            renameText = p
+            renamingPlayer = true
+            renaming = p
+        } label: {
+            Text(p).lineLimit(1).minimumScaleFactor(0.75).truncationMode(.tail)
+                .frame(maxWidth: fills ? .infinity : nil)
+                .frame(height: 38)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Remove \(p)")
+        .accessibilityHint("Edits the name")
+    }
+
+    private func move(_ p: String, to t: Int) {
+        movedTo = t
+        movedName = p
+        model.moveToOtherTeam(p)
+    }
+
+    /// The glass box around a team's names (or everyone's), with "Add Name" as its bottom edge.
+    private func playerBox<Names: View>(_ i: Int, tint: Color, showsNames: Bool = true,
+                                        @ViewBuilder names: () -> Names) -> some View {
+        VStack(spacing: 0) {
+            if showsNames {
+                names()
+                Rectangle().fill(tint.opacity(nameField == i ? 0.6 : 0.22)).frame(height: 1)
+            }
+            addField(i, tint: tint, roundsTop: !showsNames)
+        }
+        .padding(1)   // the border
+        .colorGlass(cornerRadius: 22, colors: [tint], wash: 0.03)
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(tint.opacity(0.5)))
+    }
+
+    private func removeButton(_ p: String, tint: Color) -> some View {
+        pillIcon("xmark", tint: tint, label: "Remove \(p)") { model.removePlayer(p) }
+    }
+
+    /// An icon at the end of a name pill, in a softer version of the "Add Name" color.
+    private func pillIcon(_ icon: String, tint: Color, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 11, weight: .bold))
+                .foregroundStyle(light(tint).opacity(0.8)).frame(width: 24, height: 24)
+                .contentShape(Rectangle().inset(by: -6))   // easier to hit than it looks
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     // MARK: - Adding names
 
-    /// The "+ Add name" pill at the end of a box. Return adds the name and stays here for the next one;
-    /// return on an empty field closes the keyboard.
-    private func addField(_ i: Int, tint: Color) -> some View {
+    /// The "+ Add Name" bar along the bottom of a box, which is also where you type. Return adds the name and
+    /// stays here for the next one; return on an empty field closes the keyboard.
+    private func addField(_ i: Int, tint: Color, roundsTop: Bool) -> some View {
         let on = nameField == i
+        let top: CGFloat = roundsTop ? 21 : 0
         return HStack(spacing: 6) {
             Image(systemName: "plus").font(.system(size: 12, weight: .bold))
-                .foregroundStyle(light(tint))
+                .foregroundStyle(light(tint).opacity(0.95))
             NameField(text: $drafts[i], focused: $nameField, index: i,
-                      placeholder: "Add Name", placeholderColor: light(tint),
-                      accessibilityLabel: i < 2 ? "Add a player to \(teamName(i))" : "Add a player") {
-                commit(i)
+                      placeholder: "Add Name", placeholderColor: light(tint).opacity(on ? 0.65 : 0.95),
+                      accessibilityLabel: i < 2 ? "Add a player to \(teamName(i))" : "Add a player",
+                      yields: renaming != nil) { typed in
+                commit(i, adding: typed)
             }
-            .fixedSize(horizontal: false, vertical: true)   // one line tall, never stretched
         }
-        .font(AppFont.inter(15, medium: true))
-        .foregroundStyle(.white)
-        .padding(.leading, 12).padding(.trailing, 10)
-        .frame(minHeight: 38)
-        .frame(minWidth: i == 2 ? 130 : nil)
-        .background(tint.opacity(on ? 0.14 : 0.06), in: Capsule())
-        .overlay(Capsule().strokeBorder(tint.opacity(on ? 0.9 : 0.4), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-        .contentShape(Capsule())
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity)
+        .frame(height: 42)
+        .background(tint.opacity(on ? 0.34 : 0.2),
+                    in: UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: 21, bottomTrailingRadius: 21,
+                                               topTrailingRadius: top, style: .continuous))
+        .contentShape(Rectangle())
         .onTapGesture { nameField = i }
     }
 
-    /// The team color, lightened, for the "Add Name" text.
+    /// The team color, lightened, for the "Add Name" text and the icons in the pills.
     private func light(_ c: Color) -> Color {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a)
         let k: CGFloat = 0.45   // how far toward white
-        return Color(red: r + (1 - r) * k, green: g + (1 - g) * k, blue: b + (1 - b) * k).opacity(0.85)
+        return Color(red: r + (1 - r) * k, green: g + (1 - g) * k, blue: b + (1 - b) * k)
     }
 
     private var pillTransition: AnyTransition {
@@ -447,8 +510,8 @@ struct SetupView: View {
 
     private var hasDraft: Bool { drafts.contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty } }
 
-    private func commit(_ i: Int) {
-        let text = drafts[i]
+    /// Adds what was typed in a field, or a past name that was tapped above the keyboard.
+    private func commit(_ i: Int, adding text: String) {
         drafts[i] = ""
         if text.trimmingCharacters(in: .whitespaces).isEmpty {
             nameField = nil            // return on an empty field: done
@@ -456,11 +519,13 @@ struct SetupView: View {
         }
         model.addPlayers(text, team: i < 2 ? i : nil)
         // Next name goes to the smaller team (the other one on a tie). Solo stays put.
+        var next = i
         if i < 2 {
             let a = model.teamMembers(0).count, b = model.teamMembers(1).count
-            let next = a == b ? 1 - i : (a < b ? 0 : 1)
-            nameField = next
+            next = a == b ? 1 - i : (a < b ? 0 : 1)
         }
+        nameField = next
+        NameField.handOver(from: i, to: next)
     }
 
     private func commitAllDrafts() {
@@ -468,6 +533,19 @@ struct SetupView: View {
             model.addPlayers(drafts[i], team: i < 2 ? i : nil)
             drafts[i] = ""
         }
+    }
+}
+
+/// A name's background in the player boxes: gray, leaning slightly toward the team's color.
+private struct NamePill: ViewModifier {
+    var tint: Color
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        content
+            .font(AppFont.inter(15, medium: true))
+            .frame(height: 38)
+            .background(tint.opacity(0.07), in: shape)
+            .background(.white.opacity(0.06), in: shape)
     }
 }
 
@@ -557,7 +635,7 @@ struct CategorySheet: View {
                 .disabled(prompt.isEmpty || model.categoryBusy)
 
                 Text(paid ? "Your last one didn't finish, so this one's free."
-                          : "One-time purchase. No subscription. Replay it anytime.")
+                          : "1-time purchase. No subscription. Replay it anytime.")
                     .font(AppFont.inter(12)).foregroundStyle(Palette.quiet)
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
