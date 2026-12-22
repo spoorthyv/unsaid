@@ -251,16 +251,22 @@ struct GlowBackground: View {
         GeometryReader { geo in
             TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { timeline in
                 let lean = reduceMotion ? .zero : tilt.sample(at: timeline.date)
+                // On top of the tilt, each color wanders on its own.
+                let time = timeline.date.timeIntervalSinceReferenceDate
+                let driftL = reduceMotion ? .zero : Drift.left.offset(at: time)
+                let driftR = reduceMotion ? .zero : Drift.right.offset(at: time)
                 // Always three glows, so going from two colors to one slides them together.
                 ZStack {
                     glow(left.color(saturation: 1.25), x: two ? 0.08 : 0.3, strength: two ? 0.25 : 0.1, in: geo.size)
-                        .modifier(Lean(lean: lean, reach: 1))
+                        .modifier(Lean(lean: lean, reach: 1, drift: driftL))
                     glow(right.color(saturation: 1.25), x: two ? 0.92 : 0.7, strength: two ? 0.25 : 0.1, in: geo.size)
-                        .modifier(Lean(lean: lean, reach: 1))
+                        .modifier(Lean(lean: lean, reach: 1, drift: driftR))
                     // Two colors laid over each other average out to gray, so the middle gets
                     // a color of its own: the one halfway between them on the color wheel.
                     glow(left.halfway(to: right).color(saturation: 1.5), x: 0.5, strength: two ? 0.17 : 0.1, in: geo.size)
-                        .modifier(Lean(lean: lean, reach: 0.5))
+                        // Stays between the other two as they move.
+                        .modifier(Lean(lean: lean, reach: 0.5, drift: CGSize(width: (driftL.width + driftR.width) / 2,
+                                                                             height: (driftL.height + driftR.height) / 2)))
                 }
             }
         }
@@ -290,15 +296,18 @@ struct GlowBackground: View {
             .animation(.easeInOut(duration: 0.5), value: colors)
     }
 
-    /// Slides a glow with the phone.
+    /// Slides a glow with the phone, plus its own slow drift.
     private struct Lean: ViewModifier {
         var lean: CGSize
         /// How much it follows the phone. Different amounts make the glows feel layered.
         var reach: Double
+        /// Where it is along its own path, from -1 to 1 each way.
+        var drift: CGSize
 
         func body(content: Content) -> some View {
             content
-                .offset(x: lean.width * 80 * reach, y: 14 + lean.height * 50 * reach)
+                .offset(x: lean.width * 80 * reach + drift.width * 46,
+                        y: 14 + lean.height * 50 * reach + drift.height * 34)
                 // Adds light instead of covering what's underneath.
                 .blendMode(.plusLighter)
         }
