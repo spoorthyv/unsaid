@@ -1225,8 +1225,6 @@ struct TeamSheet: View {
 
     private func swatch(_ i: Int, on: Bool, taken: Bool) -> some View {
         Button {
-            // Not .disabled: that would dim the other team's color, which should show in full.
-            guard !taken else { return }
             withAnimation(.snappy(duration: 0.2)) { model.setTeamColor(team, i) }
         } label: {
             Circle().fill(Palette.teamColors[i])
@@ -1235,20 +1233,18 @@ struct TeamSheet: View {
                     if on {
                         Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Palette.onTeam)
                     } else if taken {
-                        // The other team's color: still shown in full, crossed out.
-                        Rectangle().fill(Palette.onTeam)
-                            .frame(width: 2.5, height: 40)
-                            .rotationEffect(.degrees(45))
+                        // The other team has this one: tapping it trades colors with them.
+                        Image(systemName: "arrow.left.arrow.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Palette.onTeam)
                     }
                 }
                 .clipShape(Circle())
-                // A white ring around the chosen color.
+                // A white ring around the chosen color, a thin colored one around the other team's.
                 .padding(3)
-                .overlay(Circle().strokeBorder(on ? Color.white : .clear, lineWidth: 2))
+                .overlay(Circle().strokeBorder(on ? Color.white : taken ? Palette.teamColors[i] : .clear, lineWidth: on ? 2 : 1.5))
                 .contentShape(Rectangle().inset(by: -5))   // easier to hit than it looks
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(taken ? "\(Palette.teamColorNames[i]), taken by the other team" : Palette.teamColorNames[i])
+        .accessibilityLabel(taken ? "\(Palette.teamColorNames[i]), swap colors with the other team" : Palette.teamColorNames[i])
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 

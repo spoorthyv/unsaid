@@ -328,8 +328,10 @@ final class GameModel {
         Palette.teamColors[safe: game?.soloColor ?? setup.soloColor ?? 4] ?? Palette.teamColors[4]
     }
 
+    /// Gives team t a color. If the other team has it, the two teams trade.
     func setTeamColor(_ t: Int, _ i: Int) {
         var c = [teamColorIndex(0), teamColorIndex(1)]
+        if c[1 - t] == i { c[1 - t] = c[t] }
         c[t] = i
         setup.teamColors = c
         setup.colorsPicked = true
