@@ -17,6 +17,8 @@ struct SetupView: View {
     @State private var movedTo = 0
     /// Who was just moved or renamed. They show up solid instead of fading in like a new name.
     @State private var movedName: String?
+    /// How much of the page is visible at once, above the home bar and any saved game.
+    @State private var pageHeight: CGFloat = 0
     @Namespace private var namePills
 
     private var teams: Bool { model.setup.mode == .teams }
@@ -77,13 +79,15 @@ struct SetupView: View {
                 .disabled(!model.startReady && !hasDraft)
                 .padding(.top, 32)
 
+                // Holds the links at the bottom of the screen. Shrinks to 18 once the page is long enough to scroll,
+                // so they follow the button instead.
+                Spacer(minLength: 18)
                 HStack(spacing: 20) {
                     Link("Privacy Policy", destination: AppLinks.privacy)
                     Link("Report a Problem", destination: AppLinks.support)
                 }
                 .font(AppFont.inter(13)).foregroundStyle(Palette.quiet)
                 .frame(maxWidth: .infinity)
-                .padding(.top, 18)
             }
             // One smooth spring for names coming and going. On the whole page, so everything under the
             // boxes moves along with them.
@@ -91,11 +95,14 @@ struct SetupView: View {
             .animation(.spring(duration: 0.35, bounce: 0.12), value: model.setup.team)
             .padding(.horizontal, 20)
             .padding(.top, 12)
-            .padding(.bottom, 20)
+            // Close to the home bar, with more room above a saved game's panel.
+            .padding(.bottom, model.resumeGame == nil ? 8 : 20)
+            .frame(minHeight: pageHeight, alignment: .top)
             // Tap anywhere that isn't a control to put the keyboard away.
             .contentShape(Rectangle())
             .onTapGesture { if nameField != nil { nameField = nil } }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageHeight = $0 }
         .scrollDismissesKeyboard(.immediately)
         .modifier(DismissNameFieldOnDrag(field: $nameField))
         // A saved game floats at the bottom of the screen in a glass panel (hidden while typing names).
@@ -109,6 +116,17 @@ struct SetupView: View {
                 }
             } else if let g = model.resumeGame {
                 Dock(bordered: true) { resumeRow(g) }
+                    // Fades the page out behind the panel's bottom edge, so nothing peeks out in the
+                    // thin strip below it.
+                    .background(alignment: .bottom) {
+                        VStack(spacing: 0) {
+                            LinearGradient(colors: [Palette.bg.opacity(0), Palette.bg], startPoint: .top, endPoint: .bottom)
+                                .frame(height: 24)
+                            Palette.bg.frame(height: 60)
+                        }
+                        .offset(y: 60)
+                        .allowsHitTesting(false)
+                    }
                     // Its edge would show under a floating panel.
                     .opacity(model.showCategorySheet || model.editingTeam != nil || renaming != nil ? 0 : 1)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
