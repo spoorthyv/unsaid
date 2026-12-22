@@ -188,13 +188,17 @@ struct MiniScores: View {
                 }
                 .padding(.horizontal, 20)
             } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(g.players.indices, id: \.self) { i in
-                            playerPill(g.players[i].name, g.players[i].score)
+                ScrollViewReader { row in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(g.players.indices, id: \.self) { i in
+                                playerPill(g.players[i].name, g.players[i].score, isUp: i == model.currentPlayerIndex)
+                            }
                         }
+                        .padding(.horizontal, 20)
                     }
-                    .padding(.horizontal, 20)
+                    // With a lot of players, whoever's up could be off the side of the screen.
+                    .onAppear { row.scrollTo(model.currentPlayerIndex, anchor: .center) }
                 }
             }
         }
@@ -237,14 +241,17 @@ struct MiniScores: View {
         .accessibilityHint(open ? "Hides each player's points" : "Shows each player's points")
     }
 
-    private func playerPill(_ name: String, _ score: Int) -> some View {
+    /// The player whose turn it is gets a border in the game's color.
+    private func playerPill(_ name: String, _ score: Int, isUp: Bool) -> some View {
         HStack(spacing: 14) {
             Text(name).font(AppFont.inter(15, medium: true)).foregroundStyle(Palette.dim).lineLimit(1)
             Text("\(score)").font(AppFont.serif(26)).monospacedDigit()
         }
         .padding(.horizontal, 14).padding(.vertical, 9)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.border))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(isUp ? model.soloColor : Palette.border))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isUp ? .isSelected : [])
     }
 }
 
