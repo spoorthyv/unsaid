@@ -179,7 +179,7 @@ extension View {
     @ViewBuilder func colorGlass(cornerRadius: CGFloat, colors: [Color], wash: Double = 0.08) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let tinted = self
-            .background(LinearGradient(colors: GlowBackground.blend(colors).map { $0.opacity(wash) },
+            .background(LinearGradient(stops: GlowBackground.blend(colors, opacity: wash),
                                        startPoint: .leading, endPoint: .trailing), in: shape)
             .background(.black.opacity(0.82), in: shape)
         if #available(iOS 26.0, *) {
@@ -262,13 +262,15 @@ struct GlowBackground: View {
                 let driftR = reduceMotion ? .zero : Drift.right.offset(at: time)
                 // Always three glows, so going from two colors to one slides them together.
                 ZStack {
-                    glow(left.color(saturation: 1.25), x: two ? 0.08 : 0.3, strength: two ? 0.25 : 0.1, in: geo.size)
+                    glow(left.color(saturation: 1.25), x: two ? 0.03 : 0.3, strength: two ? 0.28 : 0.1, in: geo.size)
                         .modifier(Lean(lean: lean, reach: 1, drift: driftL))
-                    glow(right.color(saturation: 1.25), x: two ? 0.92 : 0.7, strength: two ? 0.25 : 0.1, in: geo.size)
+                    glow(right.color(saturation: 1.25), x: two ? 0.97 : 0.7, strength: two ? 0.28 : 0.1, in: geo.size)
                         .modifier(Lean(lean: lean, reach: 1, drift: driftR))
                     // Two colors laid over each other average out to gray, so the middle gets
                     // a color of its own: the one halfway between them on the color wheel.
-                    glow(left.halfway(to: right).color(saturation: 1.5), x: 0.5, strength: two ? 0.17 : 0.1, in: geo.size)
+                    // It's small and faint, so most of the top is the teams' own colors.
+                    glow(left.halfway(to: right).color(saturation: 1.5), x: 0.5, strength: 0.1,
+                         radius: two ? 210 : 320, in: geo.size)
                         // Stays between the other two as they move.
                         .modifier(Lean(lean: lean, reach: 0.5, drift: CGSize(width: (driftL.width + driftR.width) / 2,
                                                                              height: (driftL.height + driftR.height) / 2)))
@@ -286,15 +288,17 @@ struct GlowBackground: View {
         }
     }
 
-    /// The glow's colors from left to right, with its middle color between them.
-    static func blend(_ colors: [Color]) -> [Color] {
+    /// The glow's colors from left to right, blending only around the middle.
+    static func blend(_ colors: [Color], opacity: Double) -> [Gradient.Stop] {
         let l = HSB(colors.first ?? .white), r = HSB(colors.last ?? .white)
-        return [l.color(saturation: 1.25), l.halfway(to: r).color(saturation: 1.5), r.color(saturation: 1.25)]
+        let left = l.color(saturation: 1.25).opacity(opacity), right = r.color(saturation: 1.25).opacity(opacity)
+        return [.init(color: left, location: 0), .init(color: left, location: 0.3),
+                .init(color: l.halfway(to: r).color(saturation: 1.5).opacity(opacity), location: 0.5),
+                .init(color: right, location: 0.7), .init(color: right, location: 1)]
     }
 
-    private func glow(_ color: Color, x: CGFloat, strength: Double, in size: CGSize) -> some View {
-        let radius: CGFloat = 320
-        return RadialGradient(colors: [color.opacity(strength), color.opacity(strength * 0.35), color.opacity(0)],
+    private func glow(_ color: Color, x: CGFloat, strength: Double, radius: CGFloat = 320, in size: CGSize) -> some View {
+        RadialGradient(colors: [color.opacity(strength), color.opacity(strength * 0.35), color.opacity(0)],
                               center: .center, startRadius: 0, endRadius: radius)
             .frame(width: radius * 2, height: radius * 2)
             .position(x: size.width * x, y: size.height * -0.05)
