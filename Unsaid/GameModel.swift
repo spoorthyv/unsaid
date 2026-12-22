@@ -330,7 +330,7 @@ final class GameModel {
                 screen = .setup
             } catch {
                 if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled {
-                    setupError = "Stopped. You've already paid for this one — tap + and Generate to get your words without paying again."
+                    setupError = "Stopped. You've already paid for this one — tap + to get your words without paying again."
                 } else if error is URLError {
                     setupError = "Couldn't reach the word generator. Check your connection and try again — you won't be charged again."
                 } else {

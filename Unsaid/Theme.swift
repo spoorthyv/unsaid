@@ -65,6 +65,8 @@ enum ButtonKind { case primary, light, ghost, green, red, grey }
 struct AppButtonStyle: ButtonStyle {
     var kind: ButtonKind = .primary
     var small = false
+    /// Fills a primary button with this color instead of white; it fades while disabled.
+    var tint: Color? = nil
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -86,6 +88,7 @@ struct AppButtonStyle: ButtonStyle {
     }
 
     private var foreground: Color {
+        if tint != nil { return Palette.onTeam }
         if !isEnabled && kind == .primary { return .white.opacity(0.38) }
         switch kind {
         case .primary: return Palette.onAccent
@@ -96,6 +99,7 @@ struct AppButtonStyle: ButtonStyle {
         }
     }
     private var background: Color {
+        if let tint { return isEnabled ? tint : tint.opacity(0.55) }
         if !isEnabled && kind == .primary { return Color(hex: 0x262628, opacity: 0.92) }
         switch kind {
         case .primary: return .white
@@ -108,8 +112,8 @@ struct AppButtonStyle: ButtonStyle {
 }
 
 extension View {
-    func appButton(_ kind: ButtonKind = .primary, small: Bool = false) -> some View {
-        buttonStyle(AppButtonStyle(kind: kind, small: small))
+    func appButton(_ kind: ButtonKind = .primary, small: Bool = false, tint: Color? = nil) -> some View {
+        buttonStyle(AppButtonStyle(kind: kind, small: small, tint: tint))
     }
 }
 
@@ -137,14 +141,14 @@ struct LinkButton: View {
 /// iOS 26 and later: a floating Liquid Glass panel. Earlier: a frosted bar.
 extension View {
     /// A floating dark Liquid Glass panel with a thin light border (frosted material before iOS 26).
-    @ViewBuilder func glassPanel(cornerRadius: CGFloat = 26) -> some View {
+    @ViewBuilder func glassPanel(cornerRadius: CGFloat = 26, border: Color? = nil) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         if #available(iOS 26.0, *) {
             self.glassEffect(.regular.tint(.black.opacity(0.55)), in: shape)
-                .overlay(shape.strokeBorder(Color.white.opacity(0.28), lineWidth: 1))
+                .overlay(shape.strokeBorder(border ?? Color.white.opacity(0.28), lineWidth: 1))
         } else {
             self.background(.ultraThinMaterial, in: shape)
-                .overlay(shape.strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+                .overlay(shape.strokeBorder(border ?? Color.white.opacity(0.18), lineWidth: 1))
         }
     }
 }

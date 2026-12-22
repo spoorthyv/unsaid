@@ -92,6 +92,8 @@ struct SetupView: View {
                 }
             } else if let g = model.resumeGame {
                 Dock(bordered: true) { resumeRow(g) }
+                    // Its edge would show under a floating panel.
+                    .opacity(model.showCategorySheet || model.editingTeam != nil ? 0 : 1)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -483,14 +485,44 @@ struct ErrorBox: View {
     }
 }
 
-/// The + button's panel: a floating glass card just above the keyboard. Describe a category, pay,
-/// and Claude writes 100 cards for it.
+/// A ready-made category to try. Picking it fills in the text and turns the panel its color.
+struct CategoryIdea: Identifiable {
+    var text: String
+    /// Index into `Palette.teamColors`.
+    var color: Int
+    var id: String { text }
+
+    /// Only things Claude can write without knowing the group (so no inside jokes).
+    /// The two rows scroll together, so keep them about the same total width.
+    static let short: [CategoryIdea] = [
+        .init(text: "90s movies", color: 0), .init(text: "Famous dogs", color: 4),
+        .init(text: "Karaoke songs", color: 7), .init(text: "Snacks", color: 3),
+        .init(text: "Reality TV", color: 1), .init(text: "Dinosaurs", color: 5),
+        .init(text: "Summer camp", color: 2), .init(text: "Superheroes", color: 6),
+        .init(text: "Board games", color: 0), .init(text: "Pizza toppings", color: 3),
+        .init(text: "Breakup songs", color: 1), .init(text: "Yoga poses", color: 4),
+        .init(text: "Halloween", color: 7),
+    ]
+    static let long: [CategoryIdea] = [
+        .init(text: "Pixar characters, easy enough for kids", color: 1),
+        .init(text: "Things you’d find at Grandma’s house", color: 5),
+        .init(text: "Foods you eat with your hands", color: 3),
+        .init(text: "Things people say in meetings", color: 7),
+        .init(text: "Cartoons from the 2000s", color: 4),
+        .init(text: "Famous couples, real and fictional", color: 0),
+    ]
+}
+
+/// The + button's panel: a floating glass card just above the keyboard. Write a category or tap an
+/// idea, pay, and Claude writes 100 cards for it.
 struct CategorySheet: View {
     @Environment(GameModel.self) private var model
-    @FocusState private var focused: Bool
+    @State private var focused = false
+    @State private var colorIndex = 0
+
+    private var color: Color { Palette.teamColors[colorIndex] }
 
     var body: some View {
-        @Bindable var model = model
         let prompt = model.categoryPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let paid = model.purchases.unused != nil
         ZStack(alignment: .bottom) {
@@ -499,85 +531,220 @@ struct CategorySheet: View {
                 .ignoresSafeArea()
                 .onTapGesture { close() }
 
-            VStack(alignment: .leading, spacing: 0) {
-                // Same type and spacing as the Game in progress panel.
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Make your own category!").font(AppFont.serif(24))
-                        Text("A word, or describe exactly what you want. You'll get \(DeckService.cardCount) cards.")
-                            .font(AppFont.inter(14)).foregroundStyle(Palette.sub)
+            VStack(spacing: 0) {
+                promptField
+                    // Wide sides keep long text clear of the close button.
+                    .padding(.horizontal, 48)
+                    .padding(.top, 50).padding(.bottom, 36)
+                    .frame(maxWidth: .infinity)
+                    .background {
+                        EllipticalGradient(colors: [color.opacity(0.38), color.opacity(0)],
+                                           center: .init(x: 0.5, y: 0.1), endRadiusFraction: 0.9)
                     }
-                    Spacer(minLength: 10)
-                    Button { close() } label: {
-                        Image(systemName: "xmark").font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Palette.dim)
-                            .frame(width: 30, height: 30)
-                            .background(Color.white.opacity(0.1), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Close")
-                }
-                .padding(.bottom, 14)
+                    .contentShape(Rectangle())
+                    .onTapGesture { focused = true }
 
-                TextField("", text: $model.categoryPrompt, axis: .vertical)
-                    .focused($focused)
-                    .lineLimit(2...5)
-                    // Our own hint: the built-in one gets cut to a single line and sits below the cursor.
-                    .overlay(alignment: .topLeading) {
-                        if model.categoryPrompt.isEmpty {
-                            Text("90s movies, or “Pixar characters, easy enough for kids”")
-                                .foregroundStyle(Color(.placeholderText))
-                                .fixedSize(horizontal: false, vertical: true)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
+                Rectangle().fill(Palette.controlBorder).frame(height: 1)
+
+                // Both rows scroll as one.
+                ScrollView(.horizontal) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ideaRow(CategoryIdea.short)
+                        ideaRow(CategoryIdea.long)
+                    }
+                }
+                .scrollIndicators(.hidden)
+                .contentMargins(.horizontal, 20, for: .scrollContent)
+                .disabled(model.categoryBusy)
+                .padding(.vertical, 16)
+
+                VStack(spacing: 8) {
+                    if let e = model.categoryError { ErrorBox(text: e) }
+                    Button {
+                        focused = false
+                        model.createCategory()
+                    } label: {
+                        if model.categoryBusy {
+                            ProgressView().tint(Palette.onTeam)
+                        } else {
+                            Text("Make \(DeckService.cardCount) Cards · \(paid ? "Already Paid" : model.purchases.priceText)")
                         }
                     }
-                    .accessibilityLabel("Describe your category")
-                    .font(AppFont.inter(16))
-                    .padding(.horizontal, 14).padding(.vertical, 12)
-                    .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.controlBorder))
-                    .onChange(of: model.categoryPrompt) { _, v in
-                        if v.count > DeckService.maxPrompt { model.categoryPrompt = String(v.prefix(DeckService.maxPrompt)) }
-                    }
+                    .appButton(tint: color)
+                    .disabled(prompt.isEmpty || model.categoryBusy)
 
-                if let e = model.categoryError { ErrorBox(text: e).padding(.top, 10) }
-
-                Button {
-                    focused = false
-                    model.createCategory()
-                } label: {
-                    if model.categoryBusy {
-                        ProgressView().tint(Palette.onAccent)
-                    } else {
-                        Text(paid ? "Generate (already paid)" : "Generate for \(model.purchases.priceText)")
-                    }
+                    Text(paid ? "Your last one didn't finish, so this one's free."
+                              : "One-time purchase. No subscription. Replay it anytime.")
+                        .font(AppFont.inter(12)).foregroundStyle(Palette.quiet)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
-                .appButton()
-                .disabled(prompt.isEmpty || model.categoryBusy)
-                .padding(.top, 12)
-
-                Text(paid ? "Your last one didn't finish, so this one's free."
-                          : "One-time purchase per category, through your Apple account.")
-                    .font(AppFont.inter(12)).foregroundStyle(Palette.muted)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 8)
+                .padding(.horizontal, 20).padding(.bottom, 18)
             }
-            // Game in progress: 12 for the panel + 8 inside = 20 around the text.
-            .padding(20)
-            .glassPanel()
+            .overlay(alignment: .topTrailing) { closeButton }
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .glassPanel(border: color.opacity(0.6))
             .padding(.horizontal, 8)
             .padding(.bottom, 8)
             .frame(maxWidth: 520)
         }
         .foregroundStyle(.white)
-        .onAppear { focused = true }
+        .animation(.easeOut(duration: 0.2), value: colorIndex)
+        .onAppear {
+            // Reopened with an idea still filled in: match its color.
+            if let i = (CategoryIdea.short + CategoryIdea.long).first(where: { $0.text == model.categoryPrompt }) { colorIndex = i.color }
+            focused = true
+        }
+    }
+
+    // MARK: Text
+
+    private static let hint = "Write your own!"
+    private static let hintSize: CGFloat = 46
+    private static let hintWidth: CGFloat = {
+        let font = UIFont(name: "InstrumentSerif-Regular", size: hintSize) ?? .systemFont(ofSize: hintSize)
+        return ceil((hint as NSString).size(withAttributes: [.font: font]).width) + 4
+    }()
+
+    /// Big for a word or two, smaller as a description grows.
+    private var textSize: CGFloat {
+        switch model.categoryPrompt.count {
+        case ...16: Self.hintSize
+        case ...60: 36
+        case ...120: 28
+        default: 20
+        }
+    }
+
+    private var promptField: some View {
+        @Bindable var model = model
+        let empty = model.categoryPrompt.isEmpty
+        return ZStack {
+            if empty {
+                Text(Self.hint).font(AppFont.serif(Self.hintSize)).foregroundStyle(color.opacity(0.35))
+                    .fixedSize()
+                    .accessibilityHidden(true)
+            }
+            PromptField(text: $model.categoryPrompt, focused: $focused, size: textSize,
+                        color: UIColor(color), centered: !empty)
+                // While empty, the field is as wide as the hint so the cursor sits at its start.
+                .frame(width: empty ? Self.hintWidth : nil)
+        }
+    }
+
+    // MARK: Pieces
+
+    private func ideaRow(_ ideas: [CategoryIdea]) -> some View {
+        HStack(spacing: 8) {
+            ForEach(ideas) { idea in
+                let c = Palette.teamColors[idea.color]
+                let on = model.categoryPrompt == idea.text
+                Button {
+                    model.categoryPrompt = idea.text
+                    colorIndex = idea.color
+                } label: {
+                    Text(idea.text).font(AppFont.inter(15, medium: true))
+                        .foregroundStyle(on ? Palette.onTeam : c)
+                        .padding(.horizontal, 13).padding(.vertical, 9)
+                        .background(on ? c : c.opacity(0.15), in: Capsule())
+                        .overlay(Capsule().strokeBorder(c.opacity(on ? 1 : 0.38)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+    }
+
+    private var closeButton: some View {
+        Button { close() } label: {
+            Image(systemName: "xmark").font(.system(size: 13, weight: .bold))
+                .foregroundStyle(color)
+                .frame(width: 30, height: 30)
+                .background(color.opacity(0.2), in: Circle())
+                // A bigger tap area than the circle.
+                .padding(.horizontal, 14).padding(.top, 16).padding(.bottom, 12)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close")
     }
 
     private func close() {
         focused = false
         model.showCategorySheet = false
+    }
+}
+
+/// The big text on the card. A `UITextView`, because SwiftUI's `TextField` keeps its old color and
+/// size while someone is typing. Return closes the keyboard; long text scrolls.
+private struct PromptField: UIViewRepresentable {
+    @Binding var text: String
+    @Binding var focused: Bool
+    var size: CGFloat
+    var color: UIColor
+    var centered: Bool
+
+    private static let maxHeight: CGFloat = 170
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UITextView {
+        let v = UITextView()
+        v.delegate = context.coordinator
+        v.backgroundColor = .clear
+        v.textContainerInset = .zero
+        v.textContainer.lineFragmentPadding = 0
+        v.returnKeyType = .done
+        v.keyboardAppearance = .dark
+        v.showsVerticalScrollIndicator = false
+        v.accessibilityLabel = "Describe your category"
+        v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return v
+    }
+
+    func updateUIView(_ v: UITextView, context: Context) {
+        context.coordinator.parent = self
+        // Leave text alone while a keyboard (Japanese, Chinese…) is still composing it.
+        if v.markedTextRange == nil {
+            if v.text != text { v.text = text }
+            let font = UIFont(name: "InstrumentSerif-Regular", size: size) ?? .systemFont(ofSize: size)
+            let align: NSTextAlignment = centered ? .center : .left
+            if v.font != font { v.font = font }
+            if v.textColor != color { v.textColor = color; v.tintColor = color }
+            if v.textAlignment != align { v.textAlignment = align }
+        }
+        if focused != v.isFirstResponder {
+            // Not during the update itself: it changes `focused` through the delegate.
+            DispatchQueue.main.async {
+                if context.coordinator.parent.focused { v.becomeFirstResponder() } else { v.resignFirstResponder() }
+            }
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView v: UITextView, context: Context) -> CGSize? {
+        guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
+        let height = v.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        return CGSize(width: width, height: min(height, Self.maxHeight))
+    }
+
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var parent: PromptField
+        init(_ parent: PromptField) { self.parent = parent }
+
+        func textViewDidBeginEditing(_ v: UITextView) { parent.focused = true }
+        func textViewDidEndEditing(_ v: UITextView) { parent.focused = false }
+
+        func textView(_ v: UITextView, shouldChangeTextIn range: NSRange, replacementText new: String) -> Bool {
+            if new == "\n" { v.resignFirstResponder(); return false }
+            return true
+        }
+
+        func textViewDidChange(_ v: UITextView) {
+            guard v.markedTextRange == nil else { return }
+            // Pasted text: one line, within the limit.
+            let clean = String(v.text.replacingOccurrences(of: "\n", with: " ").prefix(DeckService.maxPrompt))
+            if clean != v.text { v.text = clean }
+            parent.text = clean
+        }
     }
 }
 

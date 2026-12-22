@@ -64,7 +64,7 @@ final class Purchases {
         case .userCancelled:
             return nil
         case .pending:
-            throw DeckError(message: "Your purchase is waiting for approval. Once it's approved, tap Generate again.")
+            throw DeckError(message: "Your purchase is waiting for approval. Once it's approved, tap Make 100 Cards again.")
         @unknown default:
             return nil
         }
