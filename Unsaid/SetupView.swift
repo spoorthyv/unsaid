@@ -174,10 +174,20 @@ struct SetupView: View {
                     .accessibilityLabel("Add \(n)")
                 }
             }
-            .padding(.horizontal, 20).padding(.vertical, 10)
+            // Lines up with the keyboard's keys rather than the page.
+            .padding(.horizontal, 7).padding(.vertical, 10)
         }
-        .background(Palette.bg.opacity(0.94))
-        .overlay(alignment: .top) { Rectangle().fill(Palette.border).frame(height: 1) }
+        // The page fades out behind the pills. It starts a little above them, is solid by their top edge, and
+        // runs on below so it also fills in around the keyboard's rounded corners.
+        .background {
+            LinearGradient(stops: [.init(color: Palette.bg.opacity(0), location: 0),
+                                   .init(color: Palette.bg.opacity(0.6), location: 0.14),
+                                   .init(color: Palette.bg, location: 0.26)],
+                           startPoint: .top, endPoint: .bottom)
+                .padding(.top, -14)
+                .padding(.bottom, -30)
+                .allowsHitTesting(false)
+        }
     }
 
     // MARK: Header
