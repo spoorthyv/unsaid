@@ -2,7 +2,7 @@ import SwiftUI
 
 struct SetupView: View {
     @Environment(GameModel.self) private var model
-    /// What's typed in each "Add Name" field: 0 and 1 are the team boxes, 2 is the solo box.
+    /// What's typed in each "Add Player" field: 0 and 1 are the team boxes, 2 is the solo box.
     @State private var drafts = ["", "", ""]
     @State private var nameField: Int?
     @State private var confirmReset = false
@@ -175,8 +175,11 @@ struct SetupView: View {
                 }
             }
             // Lines up with the keyboard's keys rather than the page.
-            .padding(.horizontal, 7).padding(.vertical, 10)
+            .padding(.horizontal, 7).padding(.top, 10)
         }
+        // This gap has to be outside the scroll view: menus in one that touches the keyboard are
+        // missing from what VoiceOver sees.
+        .padding(.bottom, 10)
         // The page fades out behind the pills. It starts a little above them, is solid by their top edge, and
         // runs on below so it also fills in around the keyboard's rounded corners.
         .background {
@@ -197,7 +200,7 @@ struct SetupView: View {
             CardsMark().frame(width: 34, height: 36)
             Text("Unsaid").font(AppFont.serifItalic(40))
         }
-        .padding(.top, 8)
+        .padding(.top, 12)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
@@ -362,7 +365,7 @@ struct SetupView: View {
 
     // MARK: Players
 
-    /// Solo: everyone's pills, with "Add Name" along the bottom.
+    /// Solo: everyone's pills, with "Add Player" along the bottom.
     private var soloBox: some View {
         playerBox(2, tint: model.soloColor, showsNames: !model.setup.players.isEmpty) {
             FlowLayout(spacing: 8) {
@@ -453,7 +456,7 @@ struct SetupView: View {
         model.moveToOtherTeam(p)
     }
 
-    /// The glass box around a team's names (or everyone's), with "Add Name" as its bottom edge.
+    /// The glass box around a team's names (or everyone's), with "Add Player" as its bottom edge.
     private func playerBox<Names: View>(_ i: Int, tint: Color, showsNames: Bool = true,
                                         @ViewBuilder names: () -> Names) -> some View {
         VStack(spacing: 0) {
@@ -472,7 +475,7 @@ struct SetupView: View {
         pillIcon("xmark", tint: tint, label: "Remove \(p)") { model.removePlayer(p) }
     }
 
-    /// An icon at the end of a name pill, in a softer version of the "Add Name" color.
+    /// An icon at the end of a name pill, in a softer version of the "Add Player" color.
     private func pillIcon(_ icon: String, tint: Color, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 11, weight: .bold))
@@ -485,7 +488,7 @@ struct SetupView: View {
 
     // MARK: - Adding names
 
-    /// The "+ Add Name" bar along the bottom of a box, which is also where you type. Return adds the name and
+    /// The "+ Add Player" bar along the bottom of a box, which is also where you type. Return adds the name and
     /// stays here for the next one; return on an empty field closes the keyboard.
     private func addField(_ i: Int, tint: Color, roundsTop: Bool) -> some View {
         let on = nameField == i
@@ -494,7 +497,7 @@ struct SetupView: View {
             Image(systemName: "plus").font(.system(size: 12, weight: .bold))
                 .foregroundStyle(light(tint).opacity(0.95))
             NameField(text: $drafts[i], focused: $nameField, index: i,
-                      placeholder: "Add Name", placeholderColor: light(tint).opacity(on ? 0.65 : 0.95),
+                      placeholder: "Add Player", placeholderColor: light(tint).opacity(on ? 0.65 : 0.95),
                       accessibilityLabel: i < 2 ? "Add a player to \(teamName(i))" : "Add a player",
                       yields: renaming != nil) { typed in
                 commit(i, adding: typed)
@@ -510,7 +513,7 @@ struct SetupView: View {
         .onTapGesture { nameField = i }
     }
 
-    /// The team color, lightened, for the "Add Name" text and the icons in the pills.
+    /// The team color, lightened, for the "Add Player" text and the icons in the pills.
     private func light(_ c: Color) -> Color {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a)
