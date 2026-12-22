@@ -51,9 +51,8 @@ final class GameModel {
     var categoryPrompt = ""
     var categoryError: String?
     var categoryBusy = false
-    /// What Restore Purchases is doing, shown in place of the link. nil when it hasn't been tapped.
-    var restoreStatus: String?
-    var restoring = false
+    /// The step Restore Purchases is on. nil while the panel is showing a new category instead.
+    var restore: RestoreStep?
 
     // MARK: Game state
     var game: Game?
@@ -414,7 +413,7 @@ final class GameModel {
 
     func openCategorySheet() {
         categoryError = nil
-        if !restoring { restoreStatus = nil }
+        if restore != .checking { restore = nil }
         showCategorySheet = true
         Task { await purchases.refresh() }
     }
@@ -491,39 +490,34 @@ final class GameModel {
     // MARK: Restore
 
     /// Brings back every category this Apple account has bought, for anyone iCloud didn't cover.
-    func restorePurchases() {
-        guard !restoring else { return }
-        restoring = true
+    /// Looks at what this phone already knows first. `signIn` asks Apple again, which brings up Apple's own
+    /// sign-in: only Apple may ask for that password.
+    func restorePurchases(signIn: Bool = false) {
+        guard restore != .checking else { return }
+        let before = restore
+        restore = .checking
         categoryError = nil
-        restoreStatus = "Restoring…"
         Task { [self] in
             do {
-                var r = try await restoreMissing()
-                if r.restored == 0 && r.here == 0 {
-                    // This phone doesn't know of any, so ask Apple again. That may ask the player to sign in.
-                    try await AppStore.sync()
-                    r = try await restoreMissing()
-                }
-                restoreStatus = switch r {
-                case (1, _, _): "Restored 1 category"
-                case (2..., _, _): "Restored \(r.restored) categories"
-                case (_, 1..., _): "Couldn't find those cards. Tap Report a Problem on the home page."
-                case (_, _, 1...): "Your categories are all here"
-                default: "No past purchases found"
-                }
+                if signIn { try await AppStore.sync() }
+                let r = try await restoreMissing()
+                restore = if !r.restored.isEmpty { .restored(r.restored) }
+                    else if r.lost > 0 { .lost }
+                    else if r.here > 0 { .allHere(r.here) }
+                    else { .notFound(signedIn: signIn) }
             } catch StoreKitError.userCancelled {
-                restoreStatus = nil
+                restore = before
             } catch {
-                restoreStatus = nil
-                categoryError = error is URLError ? "Couldn't connect. Check your connection and try again." : error.localizedDescription
+                restore = .failed(error is URLError ? "Check your connection and try again." : error.localizedDescription,
+                                  signIn: signIn)
             }
-            restoring = false
         }
     }
 
-    /// `lost` counts purchases that were delivered once but that the server no longer has.
-    private func restoreMissing() async throws -> (restored: Int, lost: Int, here: Int) {
-        var restored = 0, lost = 0, here = 0
+    /// `restored` has the names that came back. `lost` counts purchases that were delivered once but that the
+    /// server no longer has.
+    private func restoreMissing() async throws -> (restored: [String], lost: Int, here: Int) {
+        var restored: [String] = [], lost = 0, here = 0
         let unused = await purchases.unfinishedIDs()
         for p in await purchases.history() {
             let id = String(p.transaction.id)
@@ -535,9 +529,10 @@ final class GameModel {
             }
             // iCloud may have brought it in while we waited.
             if library.contains(where: { $0.purchase == id }) { here += 1; continue }
-            saveToLibrary(uniqueTitle(deck.title), deck.cards, replace: true, purchase: id)
+            let title = uniqueTitle(deck.title)
+            saveToLibrary(title, deck.cards, replace: true, purchase: id)
             await purchases.finish(p.transaction)
-            restored += 1
+            restored.append(title)
         }
         return (restored, lost, here)
     }
@@ -998,4 +993,17 @@ final class GameModel {
         refreshResume()
         screen = .setup
     }
+}
+
+/// Where Restore Purchases has got to.
+enum RestoreStep: Equatable {
+    case checking
+    case restored([String])
+    /// Nothing to bring back: this many are already on the phone.
+    case allHere(Int)
+    /// `signedIn` once they've already signed in to Apple to look again.
+    case notFound(signedIn: Bool)
+    case lost
+    /// `signIn` is whether trying again should ask Apple too.
+    case failed(String, signIn: Bool)
 }

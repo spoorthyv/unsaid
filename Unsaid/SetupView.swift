@@ -4,15 +4,15 @@ struct SetupView: View {
     @Environment(GameModel.self) private var model
     /// What's typed in each "Add Player" field: 0 and 1 are the team boxes, 2 is the solo box.
     @State private var drafts = ["", "", ""]
+    /// Which name field has the cursor: an "Add Player" one, or a player's pill (see `pillField`).
     @State private var nameField: Int?
+    /// The player whose name is being edited in their pill, and the text so far.
+    @State private var editing: String?
+    @State private var editText = ""
     @State private var confirmReset = false
     /// A past name being renamed from its long-press menu, and the text being typed.
     @State private var renaming: String?
     @State private var renameText = ""
-    /// True when the name being edited is a player's, false when it's a past name above the keyboard.
-    @State private var renamingPlayer = false
-    /// The player who already has the name someone tried to save.
-    @State private var takenName: String?
     /// The team someone was just moved to. Its box is drawn on top, so the name slides over the other one.
     @State private var movedTo = 0
     /// Who was just moved or renamed. They show up solid instead of fading in like a new name.
@@ -49,7 +49,11 @@ struct SetupView: View {
                         }
                         Spacer()
                         if model.setup.players.count > 1 {
-                            LinkButton(title: "Shuffle", systemImage: "shuffle", iconEdge: .trailing, color: Palette.quiet) { model.shuffleTeams() }
+                            LinkButton(title: "Shuffle", systemImage: "shuffle", iconEdge: .trailing, color: Palette.quiet) {
+                                saveEdit()
+                                nameField = nil
+                                model.shuffleTeams()
+                            }
                         }
                     }
                     // 6 + the buttons' own 6 = 12 under the team boxes.
@@ -71,6 +75,7 @@ struct SetupView: View {
 
                 // At the end of the page, not pinned to the screen.
                 Button("Start Game") {
+                    saveEdit()
                     commitAllDrafts()
                     nameField = nil
                     model.start()
@@ -109,10 +114,13 @@ struct SetupView: View {
         // While typing a name, people you've played with sit just above the keyboard instead.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let f = nameField {
-                let names = model.nameSuggestions(typed: drafts[f])
-                if !names.isEmpty {
-                    suggestionRow(names, field: f)
-                        .transition(.opacity)
+                // Not while editing a pill: past names are only for adding someone.
+                if drafts.indices.contains(f) {
+                    let names = model.nameSuggestions(typed: drafts[f])
+                    if !names.isEmpty {
+                        suggestionRow(names, field: f)
+                            .transition(.opacity)
+                    }
                 }
             } else if let g = model.resumeGame {
                 Dock(bordered: true) { resumeRow(g) }
@@ -134,30 +142,21 @@ struct SetupView: View {
         }
         .animation(.snappy, value: model.resumeGame == nil)
         .animation(.snappy, value: nameField == nil)
+        // Leaving a pill any way at all (check, tapping away, scrolling, another field) saves it.
+        .onChange(of: nameField) { _, now in
+            if let p = editing, now != pillField(p) { saveEdit() }
+        }
         .alert("Edit Name", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $renameText)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.words)
             Button("Save") {
                 if let old = renaming {
-                    if renamingPlayer, let other = model.player(named: renameText), other != old {
-                        takenName = other   // two players can't share a name
-                    } else if renamingPlayer {
-                        movedName = renameText.collapsedWhitespace   // swap the name in place
-                        model.renamePlayer(old, to: renameText)
-                    } else {
-                        withAnimation(.snappy) { model.renameKnownName(old, to: renameText) }
-                    }
+                    withAnimation(.snappy) { model.renameKnownName(old, to: renameText) }
                 }
                 renaming = nil
             }
             Button("Cancel", role: .cancel) { renaming = nil }
-        }
-        .alert("Name Already Taken", isPresented: Binding(get: { takenName != nil }, set: { if !$0 { takenName = nil } }),
-               presenting: takenName) { _ in
-            Button("OK") { takenName = nil }
-        } message: { other in
-            Text("\(other) is already playing. Try adding an initial.")
         }
     }
 
@@ -174,7 +173,6 @@ struct SetupView: View {
                         Section(n) {
                             Button("Edit", systemImage: "pencil") {
                                 renameText = n
-                                renamingPlayer = false
                                 renaming = n
                             }
                             Button("Remove", systemImage: "trash", role: .destructive) {
@@ -304,7 +302,10 @@ struct SetupView: View {
                     themePill(set).id(set.id)
                 }
 
-                Button { model.openCategorySheet() } label: {
+                Button {
+                    nameField = nil   // the panel takes over the keyboard
+                    model.openCategorySheet()
+                } label: {
                     Image(systemName: "plus").font(.system(size: 17, weight: .bold))
                         .frame(width: 41, height: 41)
                         .background(Palette.surface2, in: Capsule())
@@ -397,11 +398,11 @@ struct SetupView: View {
             FlowLayout(spacing: 8) {
                 ForEach(model.setup.players, id: \.self) { p in
                     HStack(spacing: 4) {
-                        nameButton(p)
+                        nameButton(p, tint: model.soloColor)
                         removeButton(p, tint: model.soloColor)
                     }
                     .padding(.leading, 12).padding(.trailing, 7)
-                    .modifier(NamePill(tint: model.soloColor))
+                    .modifier(NamePill(tint: model.soloColor, editing: editing == p))
                     .transition(.asymmetric(insertion: movedName == p ? .identity : pillTransition,
                                             removal: pillTransition))
                 }
@@ -454,29 +455,74 @@ struct SetupView: View {
                             label: "Move \(p) to \(teamName(1 - t))") { move(p, to: 1 - t) }
         return HStack(spacing: 5) {
             if t == 0 { removeButton(p, tint: tint) } else { swap }
-            nameButton(p, fills: true)
+            nameButton(p, tint: tint, fills: true)
             if t == 0 { swap } else { removeButton(p, tint: tint) }
         }
         .padding(.horizontal, 6)
-        .modifier(NamePill(tint: tint))
+        .modifier(NamePill(tint: tint, editing: editing == p))
     }
 
-    private func nameButton(_ p: String, fills: Bool = false) -> some View {
-        Button {
-            renameText = p
-            renamingPlayer = true
-            renaming = p
-        } label: {
-            Text(p).lineLimit(1).minimumScaleFactor(0.75).truncationMode(.tail)
-                .frame(maxWidth: fills ? .infinity : nil)
-                .frame(height: 38)
-                .contentShape(Rectangle())
+    /// The name in a pill. Tapping it turns it into a text field right there.
+    @ViewBuilder private func nameButton(_ p: String, tint: Color, fills: Bool = false) -> some View {
+        if editing == p {
+            NameField(text: $editText, focused: $nameField, index: pillField(p),
+                      placeholder: p, placeholderColor: light(tint).opacity(0.5),
+                      accessibilityLabel: nameTaken ? "Name, already taken" : "Name",
+                      textColor: nameTaken ? Palette.bad : .white) { typed in
+                editText = typed
+                if nameTaken { Haptics.taboo() } else { nameField = nil }   // the check: done
+            }
+            .frame(maxWidth: fills ? .infinity : nil)
+            .frame(height: 38)
+        } else {
+            Button { edit(p) } label: {
+                Text(p).lineLimit(1).minimumScaleFactor(0.75).truncationMode(.tail)
+                    .frame(maxWidth: fills ? .infinity : nil)
+                    .frame(height: 38)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Edits the name")
         }
-        .buttonStyle(.plain)
-        .accessibilityHint("Edits the name")
+    }
+
+    /// A pill's number for `nameField`. The "Add Player" fields have the low ones.
+    private func pillField(_ p: String) -> Int { 10 + (model.setup.players.firstIndex(of: p) ?? 0) }
+
+    /// Two players can't share a name, so one that's in use turns red and isn't saved.
+    private var nameTaken: Bool {
+        guard let editing, let other = model.player(named: editText) else { return false }
+        return other != editing
+    }
+
+    private func edit(_ p: String) {
+        saveEdit()   // going straight from one pill to another
+        editText = p
+        editing = p
+        nameField = pillField(p)
+    }
+
+    /// Keeps the new name. An empty or taken one goes back to what it was.
+    private func saveEdit() {
+        guard let old = editing else { return }
+        if !nameTaken, !editText.collapsedWhitespace.isEmpty {
+            movedName = editText.collapsedWhitespace   // swap the name in place
+            model.renamePlayer(old, to: editText)
+        }
+        editing = nil
+    }
+
+    /// Ends any pill edit before someone is moved or removed. Returns the name `p` goes by afterward.
+    private func finishEditing(_ p: String) -> String {
+        guard let old = editing else { return p }
+        let i = model.setup.players.firstIndex(of: old)
+        saveEdit()
+        nameField = nil
+        return old == p ? i.map { model.setup.players[$0] } ?? p : p
     }
 
     private func move(_ p: String, to t: Int) {
+        let p = finishEditing(p)
         movedTo = t
         movedName = p
         model.moveToOtherTeam(p)
@@ -498,7 +544,7 @@ struct SetupView: View {
     }
 
     private func removeButton(_ p: String, tint: Color) -> some View {
-        pillIcon("xmark", tint: tint, label: "Remove \(p)") { model.removePlayer(p) }
+        pillIcon("xmark", tint: tint, label: "Remove \(p)") { model.removePlayer(finishEditing(p)) }
     }
 
     /// An icon at the end of a name pill, in a softer version of the "Add Player" color.
@@ -588,13 +634,15 @@ struct SetupView: View {
 /// A name's background in the player boxes: gray, leaning slightly toward the team's color.
 private struct NamePill: ViewModifier {
     var tint: Color
+    var editing = false
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         content
             .font(AppFont.inter(15, medium: true))
             .frame(height: 38)
-            .background(tint.opacity(0.07), in: shape)
+            .background(tint.opacity(editing ? 0.22 : 0.07), in: shape)
             .background(.white.opacity(0.06), in: shape)
+            .overlay(shape.strokeBorder(tint.opacity(editing ? 0.8 : 0)))
     }
 }
 
@@ -652,58 +700,83 @@ struct CategorySheet: View {
         @Bindable var model = model
         let prompt = model.categoryPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let paid = model.purchases.unused != nil
-        ColorCard(color: color, onClose: close) {
-            CardText(text: $model.categoryPrompt, focused: $focused, hint: "Write your own!", size: textSize,
-                     color: color, limit: DeckService.maxPrompt, label: "Describe your category")
+        // From restoring back to a new category. Not mid-check, when there's an answer on its way.
+        let canGoBack = model.restore != nil && model.restore != .checking
+        // Restoring is roomier, since its text sits between two buttons.
+        ColorCard(color: color, titleTop: model.restore == nil ? 52 : 64, titleBottom: model.restore == nil ? 34 : 42,
+                  onBack: canGoBack ? { model.restore = nil; focused = true } : nil, onClose: close) {
+            if let step = model.restore {
+                RestoreTitle(step: step, color: color)
+            } else {
+                CardText(text: $model.categoryPrompt, focused: $focused, hint: "Write your own!", size: textSize,
+                         color: color, limit: DeckService.maxPrompt, label: "Describe your category")
+            }
         } content: {
-            // Both rows scroll as one.
-            ScrollView(.horizontal) {
-                VStack(alignment: .leading, spacing: 8) {
-                    ideaRow(CategoryIdea.short)
-                    ideaRow(CategoryIdea.long)
-                }
+            if let step = model.restore {
+                RestoreControls(step: step, color: color, onDone: close)
+            } else {
+                newCategory(prompt: prompt, paid: paid)
             }
-            .scrollIndicators(.hidden)
-            .contentMargins(.horizontal, 20, for: .scrollContent)
-            .disabled(model.categoryBusy)
-            .padding(.vertical, 16)
-
-            VStack(spacing: 8) {
-                if let e = model.categoryError { ErrorBox(text: e) }
-                Button {
-                    focused = false
-                    model.createCategory()
-                } label: {
-                    if model.categoryBusy {
-                        ProgressView().tint(Palette.onTeam)
-                    } else {
-                        Text("Make \(DeckService.cardCount) Cards · \(paid ? "Already Paid" : model.purchases.priceText)")
-                    }
-                }
-                .appButton(tint: color)
-                .disabled(prompt.isEmpty || model.categoryBusy)
-
-                Text(paid ? "Your last one didn't finish, so this one's free."
-                          : "1-time purchase. No subscription. Replay it anytime.")
-                    .font(AppFont.inter(12)).foregroundStyle(Palette.quiet)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-
-                if Purchases.canRestore {
-                    Button(model.restoreStatus ?? "Restore Purchases") { model.restorePurchases() }
-                        .buttonStyle(.plain)
-                        .font(AppFont.inter(12, medium: true)).foregroundStyle(model.restoreStatus == nil ? color : Palette.quiet)
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                        .disabled(model.restoring || model.categoryBusy)
-                }
-            }
-            .padding(.horizontal, 20).padding(.bottom, 18)
         }
         .animation(.easeOut(duration: 0.2), value: colorIndex)
+        .animation(.snappy, value: model.restore)
         .onAppear {
             // Reopened with an idea still filled in: match its color.
             if let i = (CategoryIdea.short + CategoryIdea.long).first(where: { $0.text == model.categoryPrompt }) { colorIndex = i.color }
-            focused = true
+            focused = model.restore == nil
         }
+    }
+
+    @ViewBuilder private func newCategory(prompt: String, paid: Bool) -> some View {
+        // Both rows scroll as one.
+        ScrollView(.horizontal) {
+            VStack(alignment: .leading, spacing: 8) {
+                ideaRow(CategoryIdea.short)
+                ideaRow(CategoryIdea.long)
+            }
+        }
+        .scrollIndicators(.hidden)
+        .contentMargins(.horizontal, 20, for: .scrollContent)
+        .disabled(model.categoryBusy)
+        .padding(.vertical, 16)
+
+        VStack(spacing: 8) {
+            if let e = model.categoryError { ErrorBox(text: e) }
+            Button {
+                focused = false
+                model.createCategory()
+            } label: {
+                if model.categoryBusy {
+                    ProgressView().tint(Palette.onTeam)
+                } else {
+                    Text("Make \(DeckService.cardCount) Cards · \(paid ? "Already Paid" : model.purchases.priceText)")
+                }
+            }
+            .appButton(tint: color)
+            .disabled(prompt.isEmpty || model.categoryBusy)
+
+            // All on one line, so keep it short.
+            HStack(spacing: 3) {
+                Text(paid ? "Your last one didn’t finish" : "1-time purchase · Replay anytime")
+                    .foregroundStyle(Palette.quiet)
+                if Purchases.canRestore {
+                    Text("·").foregroundStyle(Palette.quiet).accessibilityHidden(true)
+                    Button {
+                        focused = false
+                        model.restorePurchases()
+                    } label: {
+                        Text("Restore Purchases").font(AppFont.inter(12, medium: true)).foregroundStyle(color)
+                            .contentShape(Rectangle().inset(by: -10))   // easier to hit than it looks
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(model.categoryBusy)
+                }
+            }
+            .font(AppFont.inter(12))
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .padding(.top, 2)
+        }
+        .padding(.horizontal, 20).padding(.bottom, 18)
     }
 
     // MARK: Text
@@ -749,18 +822,132 @@ struct CategorySheet: View {
     }
 }
 
+/// Restore Purchases, in the category panel: what's happening, in the same big text as a category.
+private struct RestoreTitle: View {
+    var step: RestoreStep
+    var color: Color
+
+    var body: some View {
+        Text(title)
+            .font(AppFont.serif(40))
+            .foregroundStyle(color)
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var title: String {
+        switch step {
+        case .checking: "One moment…"
+        case .restored: "Welcome back!"
+        case .allHere: "You’re all set!"
+        case .notFound(let signedIn): signedIn ? "Nothing to restore" : "Bought one before?"
+        case .lost: "Cards not found"
+        case .failed: "That didn’t work"
+        }
+    }
+}
+
+/// The lower half of the panel while restoring: a line about what happened, then what to do next.
+private struct RestoreControls: View {
+    @Environment(GameModel.self) private var model
+    @Environment(\.openURL) private var openURL
+    var step: RestoreStep
+    var color: Color
+    var onDone: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            if case .restored(let names) = step { pills(names) }
+            Text(detail)
+                .font(AppFont.inter(15)).foregroundStyle(Palette.sub)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+
+            Button(action: act) {
+                if step == .checking { ProgressView().tint(Palette.onTeam) } else { Text(actionTitle) }
+            }
+            .appButton(tint: color)
+            .disabled(step == .checking)
+            .accessibilityLabel(step == .checking ? "Checking" : actionTitle)
+        }
+        .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 20)
+    }
+
+    private var detail: String {
+        switch step {
+        case .checking: "Looking for categories you’ve bought."
+        case .restored(let names): names.count == 1 ? "It’s back on your home page." : "They’re back on your home page."
+        case .allHere(let n): n == 1 ? "Your category is already on this iPhone." : "Your \(n) categories are already on this iPhone."
+        case .notFound(false): "We don’t see any purchases yet. Sign in with the Apple Account you bought with."
+        case .notFound(true): "This Apple Account hasn’t bought any categories. If you used a different one, switch to it in the App Store, then try again."
+        case .lost: "You did buy a category, but its cards are missing. Let us know and we’ll sort it out."
+        case .failed(let why, _): why
+        }
+    }
+
+    private var actionTitle: String {
+        switch step {
+        case .checking, .restored, .allHere: "Done"
+        case .notFound(let signedIn): signedIn ? "Try Again" : "Sign In to Apple"
+        case .lost: "Report a Problem"
+        case .failed: "Try Again"
+        }
+    }
+
+    private func act() {
+        switch step {
+        case .checking: break
+        case .restored, .allHere: onDone()
+        case .notFound: model.restorePurchases(signIn: true)
+        case .lost: openURL(AppLinks.support)
+        case .failed(_, let signIn): model.restorePurchases(signIn: signIn)
+        }
+    }
+
+    /// The categories that came back, in the panel's color. Lots of them scroll sideways.
+    private func pills(_ names: [String]) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(names, id: \.self) { n in
+                    Text(n).font(AppFont.inter(15, medium: true)).lineLimit(1)
+                        .foregroundStyle(color)
+                        .padding(.horizontal, 13).padding(.vertical, 9)
+                        .background(color.opacity(0.15), in: Capsule())
+                        .overlay(Capsule().strokeBorder(color.opacity(0.38)))
+                }
+            }
+            .frame(minWidth: 0)
+        }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .contentMargins(.horizontal, 20, for: .scrollContent)
+        .defaultScrollAnchor(names.count < 3 ? .center : .leading)
+        .padding(.horizontal, -20)
+    }
+}
+
 /// The floating glass card behind both pop-ups: big text on a glow of its color, a line, then the
-/// controls. Sits just above the keyboard; tapping outside closes it.
+/// controls. Sits just above the keyboard; pulling it down or tapping outside closes it.
 private struct ColorCard<Title: View, Content: View>: View {
     var color: Color
+    /// The space above and below the big text.
+    var titleTop: CGFloat = 50
+    var titleBottom: CGFloat = 36
+    /// Adds a back button in the top left.
+    var onBack: (() -> Void)?
     var onClose: () -> Void
     @ViewBuilder var title: Title
     @ViewBuilder var content: Content
 
+    /// How far down the card has been pulled.
+    @State private var offset: CGFloat = 0
+
     var body: some View {
         ZStack(alignment: .bottom) {
             // Tap outside to close.
-            Color.black.opacity(0.45)
+            Color.black.opacity(0.45 * (1 - min(offset / 500, 0.7)))
                 .ignoresSafeArea()
                 .onTapGesture(perform: onClose)
 
@@ -768,7 +955,7 @@ private struct ColorCard<Title: View, Content: View>: View {
                 title
                     // Wide sides keep long text clear of the close button.
                     .padding(.horizontal, 48)
-                    .padding(.top, 50).padding(.bottom, 36)
+                    .padding(.top, titleTop).padding(.bottom, titleBottom)
                     .frame(maxWidth: .infinity)
                     .background {
                         EllipticalGradient(colors: [color.opacity(0.38), color.opacity(0)],
@@ -777,19 +964,33 @@ private struct ColorCard<Title: View, Content: View>: View {
                 Rectangle().fill(Palette.controlBorder).frame(height: 1)
                 content
             }
-            .overlay(alignment: .topTrailing) { closeButton }
+            .overlay(alignment: .topTrailing) { cornerButton("xmark", label: "Close", action: onClose) }
+            .overlay(alignment: .topLeading) {
+                if let onBack { cornerButton("chevron.left", label: "Back", action: onBack).transition(.opacity) }
+            }
             .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             .glassPanel(border: color.opacity(0.6))
             .padding(.horizontal, 8)
             .padding(.bottom, 8)
             .frame(maxWidth: 520)
+            .background { PullDown(onPull: { offset = $0 }, onRelease: release) }
+            .offset(y: offset)
         }
         .foregroundStyle(.white)
     }
 
-    private var closeButton: some View {
-        Button(action: onClose) {
-            Image(systemName: "xmark").font(.system(size: 13, weight: .bold))
+    /// A long pull or a quick flick closes the card, which leaves from where it was let go. Otherwise it springs back.
+    private func release(_ distance: CGFloat, _ speed: CGFloat) {
+        if (distance > 100 && speed > -200) || (distance > 20 && speed > 900) {
+            onClose()
+        } else {
+            withAnimation(.snappy) { offset = 0 }
+        }
+    }
+
+    private func cornerButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 13, weight: .bold))
                 .foregroundStyle(color)
                 .frame(width: 30, height: 30)
                 .background(color.opacity(0.2), in: Circle())
@@ -798,7 +999,7 @@ private struct ColorCard<Title: View, Content: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Close")
+        .accessibilityLabel(label)
     }
 }
 

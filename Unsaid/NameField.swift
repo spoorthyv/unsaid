@@ -12,6 +12,7 @@ struct NameField: UIViewRepresentable {
     var placeholder: String
     var placeholderColor: Color
     var accessibilityLabel: String
+    var textColor: Color = .white
     var maxLength = 24
     /// While a pop-up with its own text box is open: let it have the cursor, then take it back.
     var yields = false
@@ -54,6 +55,7 @@ struct NameField: UIViewRepresentable {
         f.attributedPlaceholder = NSAttributedString(string: placeholder, attributes: [
             .foregroundColor: UIColor(placeholderColor), .font: f.font as Any,
         ])
+        f.textColor = UIColor(textColor)
         f.accessibilityLabel = accessibilityLabel
         if focused == index, !yields, !f.isFirstResponder {
             // Taking over directly from another field keeps the keyboard on screen.
