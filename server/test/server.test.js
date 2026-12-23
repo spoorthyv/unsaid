@@ -178,3 +178,19 @@ test("cards past PG-13 are dropped, and ordinary words that look similar are kep
   assert.deepEqual(deck.cards.find((c) => c.word === "Drag Me to Hell").taboo, ["Curse", "Raimi", "Goat", "Button"]);
   assert.equal(deck.cards.find((c) => c.word === "Titanic").taboo.length, 5);
 });
+
+test("the stream only ends once the cards are saved, and they're saved even if the app goes away", async () => {
+  const fake = await startFakeClaude();
+  const env = envWith(fake);
+  const post = (prompt, id) => new Request("http://x/v1/deck", { method: "POST", body: JSON.stringify({ prompt, transaction: xcodeTransaction({ transactionId: id }) }) });
+
+  await (await worker.fetch(post("slow save", "s1"), env, { waitUntil() {} })).text();
+  assert.equal((await env.DECKS.get("tx:s1", "json")).cards.length, 100);
+
+  const waits = [];
+  const res = await worker.fetch(post("left early", "s2"), env, { waitUntil: (p) => waits.push(p) });
+  await res.body.cancel();
+  await Promise.all(waits);
+  assert.equal((await env.DECKS.get("tx:s2", "json")).cards.length, 100);
+  fake.close?.();
+});

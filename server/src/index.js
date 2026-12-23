@@ -198,27 +198,28 @@ function replay(deck) {
   return new Response(body, { headers: { "content-type": "text/event-stream", "x-unsaid-cached": "1" } });
 }
 
-/// Reads Claude's event stream to the end and returns the full text and stop reason.
-async function collect(stream) {
-  const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
-  let buf = "", text = "", stop = null;
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buf += value;
-    let i;
-    while ((i = buf.indexOf("\n")) >= 0) {
-      const line = buf.slice(0, i).trim();
-      buf = buf.slice(i + 1);
-      if (!line.startsWith("data:")) continue;
-      let ev;
-      try { ev = JSON.parse(line.slice(5)); } catch { continue; }
-      if (ev.type === "content_block_start" && ev.content_block?.type === "fallback") text = "";
-      if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta") text += ev.delta.text;
-      if (ev.type === "message_delta" && ev.delta?.stop_reason) stop = ev.delta.stop_reason;
-    }
-  }
-  return { text, stop };
+/// Reads Claude's event stream piece by piece, keeping the full text and stop reason.
+function collector() {
+  const decoder = new TextDecoder();
+  let buf = "";
+  const got = { text: "", stop: null };
+  return {
+    got,
+    push(bytes) {
+      buf += decoder.decode(bytes, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        if (!line.startsWith("data:")) continue;
+        let ev;
+        try { ev = JSON.parse(line.slice(5)); } catch { continue; }
+        if (ev.type === "content_block_start" && ev.content_block?.type === "fallback") got.text = "";
+        if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta") got.text += ev.delta.text;
+        if (ev.type === "message_delta" && ev.delta?.stop_reason) got.stop = ev.delta.stop_reason;
+      }
+    },
+  };
 }
 
 // ---------- handler ----------
@@ -285,18 +286,45 @@ export default {
         : "Couldn't make your words. Try again — you won't be charged again.");
     }
 
-    // One copy streams to the app; the other is read here so the deck is saved
-    // even if the app disconnects partway.
-    const [toApp, toSave] = upstream.body.tee();
+    // Pass Claude's stream on to the app while keeping a copy, and save the deck before closing it,
+    // so the app never finishes a purchase the server has no cards for.
+    // This has to go through our own code: if the response is Claude's body (or a tee() of it), Cloudflare
+    // counts the request as over right away and cancels waitUntil 30 seconds later, before Claude is done.
+    let toApp, gone = false;
+    const stream = new ReadableStream({
+      start(controller) { toApp = controller; },
+      cancel() { gone = true; }, // the app went away; keep reading so the deck can still be saved
+    });
     ctx.waitUntil((async () => {
-      const { text, stop } = await collect(toSave);
-      if (stop !== "end_turn") return;
+      const copy = collector();
+      try {
+        for await (const chunk of upstream.body) {
+          if (!gone) toApp.enqueue(chunk);
+          copy.push(chunk);
+        }
+      } catch (e) {
+        console.log("stream broke", String(e));
+        if (!gone) toApp.error(e);
+        return;
+      }
+      try {
+        await save(copy.got);
+      } catch (e) {
+        console.log("save failed", String(e));
+      }
+      if (!gone) toApp.close();
+    })());
+
+    // Never logs the words themselves, only what happened.
+    async function save({ text, stop }) {
+      if (stop !== "end_turn") return console.log("not saved: stopped early", stop, text.length);
       const deck = cleanDeck(text);
-      if (!deck) return;
+      if (!deck) return console.log("not saved: unusable cards", text.length);
       await env.DECKS.put(txKey, JSON.stringify(deck));
       await env.DECKS.put(promptKey, JSON.stringify(deck), { expirationTtl: PROMPT_TTL });
-    })().catch((e) => console.log("save failed", e)));
+      console.log("saved", deck.cards.length, "cards");
+    }
 
-    return new Response(toApp, { headers: { "content-type": "text/event-stream" } });
+    return new Response(stream, { headers: { "content-type": "text/event-stream" } });
   },
 };

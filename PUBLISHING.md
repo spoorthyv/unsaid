@@ -63,6 +63,9 @@ Set a monthly spending limit in the Claude Console.
    > Before the first one, the app says what is sent and to whom, and asks permission. Claude declines
    > unsafe requests. Players can report a card with "Report a Problem" in the ••• menu at the top of the home page.
 7. **Add for Review → Submit.**
+8. **Right after release, buy one category yourself.** Apple's live purchase check seems to refuse the server's keys
+   until an app is out; TestFlight and App Review use the sandbox check, which works. If the purchase fails, it's
+   kept and can be retried without paying again.
 
 ## The name
 
