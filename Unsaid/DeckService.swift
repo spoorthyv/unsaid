@@ -86,7 +86,7 @@ enum DeckService {
             throw DeckError(message: "Only \(cards.count) words came back. Try a broader prompt — you won't be charged again.")
         }
         let title = parsed.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return Deck(title: title.isEmpty ? String(prompt.prefix(30)) : title, cards: cards)
+        return Deck(title: title.isEmpty || isBlocked(title) ? String(prompt.prefix(30)) : title, cards: cards)
     }
 
     /// The cards already made for a past purchase, or nil if the server has none for it. Never makes new ones.
@@ -109,16 +109,22 @@ enum DeckService {
     private struct Output: Decodable { let title: String?; let cards: [Card] }
 
     /// Drops repeats and blanks, and tidies the capitals.
+    /// A backstop for the PG-13 rule on the server. Whole words only. Keep in step with server/src/index.js.
+    private static let blocked = #"\b(penis(es)?|vaginas?|dildos?|vibrators?|orgasms?|porn|porno|pornography|blowjobs?|handjobs?|boobs?|tits|clitoris|masturbat\w*|fuck\w*|motherfuck\w*|(bull)?shit(s|ty)?|cunts?|sluts?|whores?|gyps(y|ies)|retard(s|ed)?)\b"#
+    private static func isBlocked(_ s: String) -> Bool {
+        s.range(of: blocked, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
     private static func clean(_ raw: [Card]) -> [Card] {
         var seen = Set<String>()
         var cards: [Card] = []
         for c in raw {
             let word = c.word.trimmingCharacters(in: .whitespacesAndNewlines)
             let taboo = c.taboo.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty && $0.lowercased() != word.lowercased() }
+                .filter { !$0.isEmpty && !isBlocked($0) && $0.lowercased() != word.lowercased() }
                 .prefix(tabooCount)
             let k = word.lowercased()
-            if word.isEmpty || taboo.isEmpty || seen.contains(k) { continue }
+            if word.isEmpty || isBlocked(word) || taboo.isEmpty || seen.contains(k) { continue }
             seen.insert(k)
             cards.append(Card(word: word.capitalizingFirst, taboo: taboo.map(\.capitalizingFirst)))
         }

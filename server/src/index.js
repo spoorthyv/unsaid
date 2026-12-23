@@ -63,6 +63,8 @@ The request may be a single word or theme ("90s movies"), or a longer descriptio
 - For each card, "taboo": exactly ${TABOO_COUNT} forbidden words — the most obvious words someone would use to describe it. Single words where possible. Never repeat the card's word or a part of it.
 - Capitalize the first letter of every "word" and "taboo" entry, like "Ice cream", and keep the usual capitals in names, like "Toy Story", "NASA" or "iPhone".
 
+Keep every card PG-13, whatever the request says. Alcohol, scary movies, mild crude humor and dating are fine in passing. Never include sexual acts, genitals, nudity, porn, sex toys or novelties, slurs, outdated or insulting names for a group of people (like "gypsy"), strong swearing, hard drugs, gore, self-harm, or anything sexual about someone under 18. This covers the title and the forbidden words too. If the request asks for something past that line, don't comment on it: make the closest PG-13 version that's still fun to play.
+
 Make all ${CARD_COUNT} words different from each other. Mix easy, medium and hard words, leaning towards fun and recognizable. If the request is narrow, include closely related people, places, things and phrases so you still reach ${CARD_COUNT}.`;
 }
 
@@ -157,6 +159,9 @@ export async function verifyTransaction(jws, env, fetchImpl = fetch) {
 
 // ---------- decks ----------
 
+/// A backstop for the PG-13 rule in the prompt. Whole words only. Keep in step with DeckService.swift.
+const BLOCKED = /\b(penis(es)?|vaginas?|dildos?|vibrators?|orgasms?|porn|porno|pornography|blowjobs?|handjobs?|boobs?|tits|clitoris|masturbat\w*|fuck\w*|motherfuck\w*|(bull)?shit(s|ty)?|cunts?|sluts?|whores?|gyps(y|ies)|retard(s|ed)?)\b/i;
+
 /// Turns Claude's JSON into a clean deck, or null if it isn't usable.
 export function cleanDeck(text) {
   let obj;
@@ -170,15 +175,15 @@ export function cleanDeck(text) {
   for (const c of Array.isArray(obj?.cards) ? obj.cards : []) {
     const word = typeof c?.word === "string" ? c.word.trim() : "";
     const taboo = (Array.isArray(c?.taboo) ? c.taboo : [])
-      .filter((t) => typeof t === "string" && t.trim())
+      .filter((t) => typeof t === "string" && t.trim() && !BLOCKED.test(t))
       .map((t) => t.trim())
       .slice(0, TABOO_COUNT);
-    if (!word || taboo.length < 3 || seen.has(word.toLowerCase())) continue;
+    if (!word || BLOCKED.test(word) || taboo.length < 3 || seen.has(word.toLowerCase())) continue;
     seen.add(word.toLowerCase());
     cards.push({ word, taboo });
   }
   if (cards.length < MIN_CARDS) return null;
-  const title = typeof obj.title === "string" && obj.title.trim() ? obj.title.trim().slice(0, 40) : null;
+  const title = typeof obj.title === "string" && obj.title.trim() && !BLOCKED.test(obj.title) ? obj.title.trim().slice(0, 40) : null;
   return { title, cards };
 }
 

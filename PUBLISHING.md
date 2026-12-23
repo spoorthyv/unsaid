@@ -47,12 +47,15 @@ Set a monthly spending limit in the Claude Console.
 
 ## 6. Submit
 
-1. **Screenshots:** the five in `screenshots/`, 1320 × 2868 (the 6.9" size). From April 2027, Apple also
+1. **Screenshots:** the five in `screenshots/`, 1320 × 2868 (the large size), plus copies resized to
+   1206 × 2622 (the medium size, which Apple requires). Upload both in Media Manager. From April 2027, Apple also
    wants iPhone Duo screenshots for apps built with the iOS 27.1 SDK or later.
 2. **Privacy policy URL** and **Support URL:** the two pages from step 2.
 3. **App Privacy:** **User Content → Other User Content** and **Purchases → Purchase History**. For both:
    App Functionality, not linked to the user, not used for tracking. Everything else: not collected.
-4. **Age rating:** answer the questionnaire, including anything it asks about AI-made content.
+4. **Age rating:** 13+. "Infrequent" for crude humor, horror, alcohol, suggestive themes and weapons, because
+   custom categories can touch on them; none or no for everything else. The server keeps cards PG-13 (the rule
+   and the blocked words are in `server/src/index.js`; the app repeats the blocked words in `DeckService.swift`).
 5. **Attach the in-app purchase** to this version, so it's reviewed with the app.
 6. **Review notes:**
    > The built-in General category plays without an account. The + button sells an optional $0.95
@@ -93,9 +96,9 @@ subtitle (Apple counts those automatically), plurals, and "app".
 > • 30, 60, 90 or 120 second turns, with countdown beeps
 > • Fix mistakes after each turn, play extra rounds, and settle ties with sudden death
 > • 100 built-in cards to start, no account needed
-> • Make a deck on anything you can describe (your favorite show, a sport, famous dogs) for $0.95
+> • Make a category about anything you can describe (your favorite show, a sport, famous dogs) with an in-app purchase. AI writes 100 cards for it.
 >
-> Your players, scores and decks stay on your phone.
+> Your players and scores stay on your phone. Categories you buy are saved to your iCloud, so they come back on a new phone.
 
 ## Running it on your iPhone
 
