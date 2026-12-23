@@ -596,10 +596,6 @@ struct SummaryView: View {
                 Text(model.summaryTitle).font(AppFont.inter(18)).foregroundStyle(Palette.sub)
                 Text(fmtPts(pts) + (abs(pts) == 1 ? " point" : " points"))
                     .font(AppFont.serif(64)).padding(.top, 4).padding(.bottom, 16)
-                if model.results.isEmpty {
-                    Text("No words this turn").foregroundStyle(Palette.muted)
-                        .frame(maxWidth: .infinity).padding(.vertical, 20)
-                }
                 VStack(spacing: 8) {
                     ForEach(model.results) { r in resultRow(r) }
                 }

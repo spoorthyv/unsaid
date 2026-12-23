@@ -734,12 +734,16 @@ final class GameModel {
     func mark(_ outcome: Outcome, swiped: Bool = false) {
         guard turnActive, let c = card, !paused else { return }
         if outcome == .skip, skipsLeft == 0 { return }
-        results.append(TurnResult(card: c, result: outcome))
-        if outcome == .skip { game?.deck.append(c) }   // skipped words go to the bottom of the pile
+        record(c, outcome)
         if !swiped { flash = FlashEvent(outcome: outcome) }
         // A swipe already played these the moment the card was let go.
         if !swiped { feedback(outcome) }
         drawCard()
+    }
+
+    private func record(_ c: Card, _ outcome: Outcome) {
+        results.append(TurnResult(card: c, result: outcome))
+        if outcome == .skip { game?.deck.append(c) }   // skipped words go to the bottom of the pile
     }
 
     /// The sound and buzz for a result.
@@ -785,8 +789,9 @@ final class GameModel {
         tickTask = nil
         UIApplication.shared.isIdleTimerDisabled = false
         lastBeep = nil
-        // The word on screen when time ran out goes back on top of the pile, unscored.
-        if let c = card { game?.deck.insert(c, at: 0) }
+        // The word on screen when time ran out counts as skipped: it's in the summary, where it can still be
+        // changed to Got it, and it goes to the bottom of the pile.
+        if let c = card { record(c, .skip) }
         card = nil
         turnActive = false
         summaryTitle = deckEmpty ? "Out of words!" : "Time's up, \(currentPlayer?.name ?? "")!"
@@ -796,10 +801,7 @@ final class GameModel {
     func cycleResult(_ id: UUID) {
         guard let i = results.firstIndex(where: { $0.id == id }) else { return }
         let prev = results[i].result
-        var next = prev.next
-        // Out of skips: tapping past Busted goes straight back to Got it.
-        if next == .skip, skipsLeft == 0 { next = next.next }
-        results[i].result = next
+        results[i].result = prev.next   // the skip limit is only for during the turn
         // Keep the deck consistent: skipped words live at the bottom of the pile, others are used up.
         if prev == .skip, let j = game?.deck.lastIndex(of: results[i].card) { game?.deck.remove(at: j) }
         if results[i].result == .skip { game?.deck.append(results[i].card) }

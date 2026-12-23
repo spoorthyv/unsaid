@@ -2,9 +2,9 @@ import SwiftUI
 
 struct SetupView: View {
     @Environment(GameModel.self) private var model
-    /// What's typed in each "Add Player" field: 0 and 1 are the team boxes, 2 is the solo box.
+    /// What's typed in each box's new pill: 0 and 1 are the team boxes, 2 is the solo box.
     @State private var drafts = ["", "", ""]
-    /// Which name field has the cursor: an "Add Player" one, or a player's pill (see `pillField`).
+    /// Which name field has the cursor: a box's new pill (0 to 2), or a player's (see `pillField`).
     @State private var nameField: Int?
     /// The player whose name is being edited in their pill, and the text so far.
     @State private var editing: String?
@@ -53,6 +53,7 @@ struct SetupView: View {
                         if model.setup.players.count > 1 {
                             LinkButton(title: "Shuffle", systemImage: "shuffle", iconEdge: .trailing, color: Palette.quiet) {
                                 saveEdit()
+                                commitAllDrafts()
                                 nameField = nil
                                 model.shuffleTeams()
                             }
@@ -92,6 +93,7 @@ struct SetupView: View {
             // boxes moves along with them.
             .animation(.spring(duration: 0.35, bounce: 0.12), value: model.setup.players)
             .animation(.spring(duration: 0.35, bounce: 0.12), value: model.setup.team)
+            .animation(.spring(duration: 0.35, bounce: 0.12), value: newPill)
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 20)
@@ -137,8 +139,9 @@ struct SetupView: View {
         .animation(.snappy, value: model.resumeGame == nil)
         .animation(.snappy, value: nameField == nil)
         // Leaving a pill any way at all (check, tapping away, scrolling, another field) saves it.
-        .onChange(of: nameField) { _, now in
+        .onChange(of: nameField) { old, now in
             if let p = editing, now != pillField(p) { saveEdit() }
+            if let old, old != now, drafts.indices.contains(old) { commitDraft(old) }
         }
         .alert("Edit Name", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $renameText)
@@ -406,9 +409,12 @@ struct SetupView: View {
 
     // MARK: Players
 
+    /// The box whose new pill is open, if one is.
+    private var newPill: Int? { nameField.flatMap { drafts.indices.contains($0) ? $0 : nil } }
+
     /// Solo: everyone's pills, with "Add Player" along the bottom.
     private var soloBox: some View {
-        playerBox(2, tint: model.soloColor, showsNames: !model.setup.players.isEmpty) {
+        playerBox(2, tint: model.soloColor, showsNames: !model.setup.players.isEmpty || newPill == 2) {
             FlowLayout(spacing: 8) {
                 ForEach(model.setup.players, id: \.self) { p in
                     HStack(spacing: 4) {
@@ -419,6 +425,15 @@ struct SetupView: View {
                     .modifier(NamePill(tint: model.soloColor, editing: editing == p))
                     .transition(.asymmetric(insertion: movedName == p ? .identity : pillTransition,
                                             removal: pillTransition))
+                }
+                if newPill == 2 {
+                    HStack(spacing: 4) {
+                        newNameField(2, tint: model.soloColor)
+                        discardButton(2, tint: model.soloColor)
+                    }
+                    .padding(.leading, 12).padding(.trailing, 7)
+                    .modifier(NamePill(tint: model.soloColor, editing: true))
+                    .transition(pillTransition)
                 }
             }
             .padding(10)
@@ -435,7 +450,7 @@ struct SetupView: View {
     private func teamBox(_ t: Int) -> some View {
         let color = model.teamColor(t)
         return playerBox(t, tint: color) {
-            VStack(spacing: 6) {
+            VStack(spacing: 0) {   // each pill brings its own gap, so the hidden new one can have none
                 // Tap the name to rename the team or change its color in a panel.
                 Button {
                     nameField = nil
@@ -454,9 +469,11 @@ struct SetupView: View {
                 ForEach(model.teamMembers(t), id: \.self) { p in
                     teamPill(p, team: t, tint: color)
                         .matchedGeometryEffect(id: p, in: namePills)
+                        .padding(.top, 6)
                         .transition(.asymmetric(insertion: movedName == p ? .identity : pillTransition,
                                                 removal: pillTransition))
                 }
+                newTeamPill(t, tint: color)
             }
             .padding(.horizontal, 8).padding(.bottom, 8)
         }
@@ -474,6 +491,46 @@ struct SetupView: View {
         }
         .padding(.horizontal, 6)
         .modifier(NamePill(tint: tint, editing: editing == p))
+    }
+
+    /// The blank pill "Add Player" opens, laid out like the others. It's always there, squashed flat when it
+    /// isn't in use, so the keyboard can pass straight from one team's to the other's.
+    private func newTeamPill(_ t: Int, tint: Color) -> some View {
+        let on = nameField == t
+        return HStack(spacing: 5) {
+            if t == 0 { discardButton(t, tint: tint) } else { Color.clear.frame(width: 24, height: 24) }
+            newNameField(t, tint: tint).frame(maxWidth: .infinity)
+            if t == 0 { Color.clear.frame(width: 24, height: 24) } else { discardButton(t, tint: tint) }
+        }
+        .padding(.horizontal, 6)
+        .modifier(NamePill(tint: tint, editing: true))
+        .scaleEffect(y: on ? 1 : 0.01, anchor: .top)
+        .frame(height: on ? 38 : 0, alignment: .top)
+        .opacity(on ? 1 : 0)
+        .padding(.top, on ? 6 : 0)
+        .allowsHitTesting(on)
+        .accessibilityHidden(!on)
+    }
+
+    /// Where a new name is typed. Return adds it and opens another; return on an empty one closes the keyboard.
+    private func newNameField(_ i: Int, tint: Color) -> some View {
+        NameField(text: $drafts[i], focused: $nameField, index: i,
+                  placeholder: "Name", placeholderColor: light(tint).opacity(0.5),
+                  accessibilityLabel: draftTaken(i) ? "Name, already taken" : "New player's name",
+                  textColor: draftTaken(i) ? Palette.bad : .white,
+                  yields: renaming != nil) { typed in
+            drafts[i] = typed
+            if draftTaken(i) { Haptics.taboo() } else { commit(i, adding: typed) }
+        }
+        .frame(height: 38)
+    }
+
+    /// Closes a new pill without adding anyone.
+    private func discardButton(_ i: Int, tint: Color) -> some View {
+        pillIcon("xmark", tint: tint, label: "Cancel") {
+            drafts[i] = ""
+            nameField = nil
+        }
     }
 
     /// The name in a pill. Tapping it turns it into a text field right there.
@@ -500,7 +557,7 @@ struct SetupView: View {
         }
     }
 
-    /// A pill's number for `nameField`. The "Add Player" fields have the low ones.
+    /// A pill's number for `nameField`. The new pills have the low ones.
     private func pillField(_ p: String) -> Int { 10 + (model.setup.players.firstIndex(of: p) ?? 0) }
 
     /// Two players can't share a name, so one that's in use turns red and isn't saved.
@@ -548,9 +605,9 @@ struct SetupView: View {
         VStack(spacing: 0) {
             if showsNames {
                 names()
-                Rectangle().fill(tint.opacity(nameField == i ? 0.6 : 0.22)).frame(height: 1)
+                Rectangle().fill(tint.opacity(0.22)).frame(height: 1)
             }
-            addField(i, tint: tint, roundsTop: !showsNames)
+            addButton(i, tint: tint, roundsTop: !showsNames)
         }
         .padding(1)   // the border
         .colorGlass(cornerRadius: 22, colors: [tint], wash: 0.03)
@@ -574,29 +631,27 @@ struct SetupView: View {
 
     // MARK: - Adding names
 
-    /// The "+ Add Player" bar along the bottom of a box, which is also where you type. Return adds the name and
-    /// stays here for the next one; return on an empty field closes the keyboard.
-    private func addField(_ i: Int, tint: Color, roundsTop: Bool) -> some View {
-        let on = nameField == i
+    /// The "+ Add Player" bar along the bottom of a box. It opens a blank pill to type a name in.
+    private func addButton(_ i: Int, tint: Color, roundsTop: Bool) -> some View {
         let top: CGFloat = roundsTop ? 21 : 0
-        return HStack(spacing: 6) {
-            Image(systemName: "plus").font(.system(size: 12, weight: .bold))
-                .foregroundStyle(light(tint).opacity(0.95))
-            NameField(text: $drafts[i], focused: $nameField, index: i,
-                      placeholder: "Add Player", placeholderColor: light(tint).opacity(on ? 0.65 : 0.95),
-                      accessibilityLabel: i < 2 ? "Add a player to \(teamName(i))" : "Add a player",
-                      yields: renaming != nil) { typed in
-                commit(i, adding: typed)
+        return Button {
+            // Already typing someone here: keep them, and open another in the same box.
+            if nameField == i { commitDraft(i) } else { nameField = i }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "plus").font(.system(size: 12, weight: .bold))
+                Text("Add Player").font(AppFont.inter(15, medium: true)).lineLimit(1)
             }
+            .foregroundStyle(light(tint).opacity(0.95))
+            .frame(maxWidth: .infinity)
+            .frame(height: 42)
+            .background(tint.opacity(0.2),
+                        in: UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: 21, bottomTrailingRadius: 21,
+                                                   topTrailingRadius: top, style: .continuous))
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity)
-        .frame(height: 42)
-        .background(tint.opacity(on ? 0.34 : 0.2),
-                    in: UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: 21, bottomTrailingRadius: 21,
-                                               topTrailingRadius: top, style: .continuous))
-        .contentShape(Rectangle())
-        .onTapGesture { nameField = i }
+        .buttonStyle(.plain)
+        .accessibilityLabel(i < 2 ? "Add a player to \(teamName(i))" : "Add a player")
     }
 
     /// The team color, lightened, for the "Add Player" text and the icons in the pills.
@@ -619,14 +674,17 @@ struct SetupView: View {
 
     private var hasDraft: Bool { drafts.contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty } }
 
-    /// Adds what was typed in a field, or a past name that was tapped above the keyboard.
+    /// Someone already playing can't be added again, so their name turns red.
+    private func draftTaken(_ i: Int) -> Bool { model.player(named: drafts[i]) != nil }
+
+    /// Adds what was typed in a new pill, or a past name that was tapped above the keyboard, then opens the next.
     private func commit(_ i: Int, adding text: String) {
         drafts[i] = ""
         if text.trimmingCharacters(in: .whitespaces).isEmpty {
             nameField = nil            // return on an empty field: done
             return
         }
-        model.addPlayers(text, team: i < 2 ? i : nil)
+        add(text, to: i)
         // Next name goes to the smaller team (the other one on a tie). Solo stays put.
         var next = i
         if i < 2 {
@@ -637,12 +695,21 @@ struct SetupView: View {
         NameField.handOver(from: i, to: next)
     }
 
-    private func commitAllDrafts() {
-        for i in drafts.indices where !drafts[i].trimmingCharacters(in: .whitespaces).isEmpty {
-            model.addPlayers(drafts[i], team: i < 2 ? i : nil)
-            drafts[i] = ""
-        }
+    private func add(_ text: String, to i: Int) {
+        movedName = text.collapsedWhitespace   // the typed pill turns into theirs, in place
+        model.addPlayers(text, team: i < 2 ? i : nil)
     }
+
+    /// Leaving a new pill keeps the name in it. A blank or taken one just goes away.
+    private func commitDraft(_ i: Int) {
+        let text = drafts[i]
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        drafts[i] = ""
+        add(text, to: i)
+        NameField.handOver(from: i, to: i)
+    }
+
+    private func commitAllDrafts() { drafts.indices.forEach(commitDraft) }
 }
 
 /// A name's background in the player boxes: gray, leaning slightly toward the team's color.
