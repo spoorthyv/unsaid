@@ -25,7 +25,7 @@ npx wrangler kv namespace create DECKS        # paste the printed id into wrangl
 npx wrangler secret put ANTHROPIC_API_KEY      # from platform.claude.com → API keys
 npx wrangler secret put APPLE_ISSUER_ID        # App Store Connect → Users and Access → Integrations → In-App Purchase
 npx wrangler secret put APPLE_KEY_ID           # same page: generate an In-App Purchase key
-npx wrangler secret put APPLE_PRIVATE_KEY      # paste the whole .p8 file, including the BEGIN/END lines
+npx wrangler secret put APPLE_PRIVATE_KEY < ~/Downloads/SubscriptionKey_*.p8   # the key file from that page
 npx wrangler deploy
 ```
 

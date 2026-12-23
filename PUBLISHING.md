@@ -27,10 +27,9 @@ The privacy policy and support page are in `docs/`. The app links to both, and A
    reference name and display name "Custom Category", price $0.95, description "100 cards for a category
    you describe", review screenshot `screenshots/4-make-a-category.jpg`.
 
-3. **iCloud saving:** in Xcode, target **Unsaid → Build Settings → Code Signing Entitlements**, enter
-   `Unsaid.entitlements` for Debug and Release. This needs the paid membership; with a free account the app
-   won't install on a phone. Then buy a test category, delete the app, reinstall it, and check that it comes back.
-   Try it again with iCloud off, using **+ → Restore Purchases**.
+3. **iCloud saving** is on (`Unsaid.entitlements`; it needs the paid membership). Once purchases work, buy a test
+   category, delete the app, reinstall it, and check that it comes back. Try it again with iCloud off, using
+   **+ → Restore Purchases**.
 
 ## 4. The server
 
