@@ -4,6 +4,8 @@ struct SetupView: View {
     @Environment(GameModel.self) private var model
     /// What's typed in each box's new pill: 0 and 1 are the team boxes, 2 is the solo box.
     @State private var drafts = ["", "", ""]
+    /// How many times each box's new pill has turned into a player (see `NewPill`).
+    @State private var added = [0, 0, 0]
     /// Which name field has the cursor: a box's new pill (0 to 2), or a player's (see `pillField`).
     @State private var nameField: Int?
     /// The player whose name is being edited in their pill, and the text so far.
@@ -53,8 +55,7 @@ struct SetupView: View {
                         if model.setup.players.count > 1 {
                             LinkButton(title: "Shuffle", systemImage: "shuffle", iconEdge: .trailing, color: Palette.quiet) {
                                 saveEdit()
-                                commitAllDrafts()
-                                nameField = nil
+                                leaveField()
                                 model.shuffleTeams()
                             }
                         }
@@ -101,7 +102,7 @@ struct SetupView: View {
             .frame(minHeight: pageHeight, alignment: .top)
             // Tap anywhere that isn't a control to put the keyboard away.
             .contentShape(Rectangle())
-            .onTapGesture { if nameField != nil { nameField = nil } }
+            .onTapGesture { if nameField != nil { leaveField() } }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageHeight = $0 }
         .scrollDismissesKeyboard(.immediately)
@@ -433,6 +434,7 @@ struct SetupView: View {
                     }
                     .padding(.leading, 12).padding(.trailing, 7)
                     .modifier(NamePill(tint: model.soloColor, editing: true))
+                    .modifier(NewPill(added: added[2], wait: 0.17))   // until it has slid past the name
                     .transition(pillTransition)
                 }
             }
@@ -453,7 +455,7 @@ struct SetupView: View {
             VStack(spacing: 0) {   // each pill brings its own gap, so the hidden new one can have none
                 // Tap the name to rename the team or change its color in a panel.
                 Button {
-                    nameField = nil
+                    leaveField()
                     model.editingTeam = t
                 } label: {
                     Text(teamName(t))
@@ -493,7 +495,7 @@ struct SetupView: View {
         .modifier(NamePill(tint: tint, editing: editing == p))
     }
 
-    /// The blank pill "Add Player" opens, laid out like the others. It's always there, squashed flat when it
+    /// The blank pill "Add Player" opens, laid out like the others. It's always there, folded away when it
     /// isn't in use, so the keyboard can pass straight from one team's to the other's.
     private func newTeamPill(_ t: Int, tint: Color) -> some View {
         let on = nameField == t
@@ -504,10 +506,12 @@ struct SetupView: View {
         }
         .padding(.horizontal, 6)
         .modifier(NamePill(tint: tint, editing: true))
-        .scaleEffect(y: on ? 1 : 0.01, anchor: .top)
-        .frame(height: on ? 38 : 0, alignment: .top)
+        // The bar slides down off it, at full size.
+        .padding(.top, 6)
+        .frame(height: on ? 44 : 0, alignment: .top)
+        .mask { Rectangle().padding(.bottom, -8) }   // shows down to the bar, past the 8 above it
         .opacity(on ? 1 : 0)
-        .padding(.top, on ? 6 : 0)
+        .modifier(NewPill(added: added[t]))
         .allowsHitTesting(on)
         .accessibilityHidden(!on)
     }
@@ -635,8 +639,9 @@ struct SetupView: View {
     private func addButton(_ i: Int, tint: Color, roundsTop: Bool) -> some View {
         let top: CGFloat = roundsTop ? 21 : 0
         return Button {
-            // Already typing someone here: keep them, and open another in the same box.
-            if nameField == i { commitDraft(i) } else { nameField = i }
+            // Already typing someone: keep them, and open another here.
+            commitAllDrafts()
+            nameField = i
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "plus").font(.system(size: 12, weight: .bold))
@@ -651,6 +656,9 @@ struct SetupView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Moves as one piece with the box. Without this, the button's own let-go fade also sets the pace of its
+        // move, and it trails behind the border.
+        .geometryGroup()
         .accessibilityLabel(i < 2 ? "Add a player to \(teamName(i))" : "Add a player")
     }
 
@@ -697,6 +705,7 @@ struct SetupView: View {
 
     private func add(_ text: String, to i: Int) {
         movedName = text.collapsedWhitespace   // the typed pill turns into theirs, in place
+        added[i] += 1
         model.addPlayers(text, team: i < 2 ? i : nil)
     }
 
@@ -710,6 +719,30 @@ struct SetupView: View {
     }
 
     private func commitAllDrafts() { drafts.indices.forEach(commitDraft) }
+
+    /// Puts the keyboard away, keeping any name being typed.
+    private func leaveField() {
+        commitAllDrafts()
+        nameField = nil
+    }
+}
+
+/// When the pill being typed in turns into a player, theirs takes its exact place. So the blank one skips to
+/// its next spot (or away) instead of sliding there over the name, and fades back in.
+private struct NewPill: ViewModifier {
+    var added: Int
+    var wait = 0.08
+    func body(content: Content) -> some View {
+        content
+            .keyframeAnimator(initialValue: 1.0, trigger: added) { view, opacity in
+                view.opacity(opacity)
+            } keyframes: { _ in
+                MoveKeyframe(0)
+                LinearKeyframe(0, duration: wait)
+                CubicKeyframe(1, duration: 0.25)
+            }
+            .transaction(value: added) { $0.animation = nil }
+    }
 }
 
 /// A name's background in the player boxes: gray, leaning slightly toward the team's color.
